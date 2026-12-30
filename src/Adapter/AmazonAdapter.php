@@ -62,6 +62,7 @@ final readonly class AmazonAdapter extends AbstractAdapter
 		}
 
 		$replyTo = $message->getReplyTo();
+		$text = $message->getText();
 		$generator = $options[Mailer::UnsubscribeGeneratorOption] ?? null;
 
 		$content = [
@@ -74,6 +75,7 @@ final readonly class AmazonAdapter extends AbstractAdapter
 					'Charset' => 'UTF-8',
 					'Data' => $message->getBody(),
 				],
+				...($text !== null ? ['Text' => ['Charset' => 'UTF-8', 'Data' => $text]] : []),
 			],
 			...$this->createAttachments($message->getAttachments()),
 		];

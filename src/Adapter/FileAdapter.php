@@ -49,6 +49,14 @@ final readonly class FileAdapter implements MailerAdapter
 				$extras['reply_to'] = $replyTo->toString();
 			}
 
+			$text = $message->getText();
+
+			if ($text !== null) {
+				$extras['text_file'] = sprintf('send_%s.%s.txt', $date, $uniqueId);
+
+				FileSystem::write(sprintf('%s/%s', $this->directory, $extras['text_file']), $text);
+			}
+
 			// Each attachment lands beside the body under a name of the same capture, recorded together with
 			// the name and type it was sent with; recorded only when present.
 			$attachments = [];

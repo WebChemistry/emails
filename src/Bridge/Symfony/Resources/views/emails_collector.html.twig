@@ -95,6 +95,12 @@
 							<td><pre style="white-space: pre-wrap; max-height: 400px; overflow: auto;">{{ email.body }}</pre></td>
 						</tr>
 					{% endif %}
+					{% if (email.text ?? null) is not null %}
+						<tr>
+							<th>Text</th>
+							<td><pre style="white-space: pre-wrap; max-height: 400px; overflow: auto;">{{ email.text }}</pre></td>
+						</tr>
+					{% endif %}
 				</tbody>
 			</table>
 		{% endfor %}

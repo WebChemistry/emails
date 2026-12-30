@@ -51,6 +51,7 @@ final class MailgunAdapterTest extends TestCase implements ClientInterface
 		$this->assertSame(['Subject'], $fields['subject']);
 		$this->assertSame(['<p>Content</p>'], $fields['html']);
 		$this->assertSame([$this->firstEmail, $this->secondEmail], $fields['to']);
+		$this->assertArrayNotHasKey('text', $fields);
 		$this->assertArrayNotHasKey('h:List-Unsubscribe', $fields);
 		$this->assertArrayNotHasKey('v:section', $fields);
 	}
@@ -60,6 +61,15 @@ final class MailgunAdapterTest extends TestCase implements ClientInterface
 		$this->createAdapter()->send([$this->firstEmailAccount], $this->createMessage(), [Mailer::SectionOption => 'news']);
 
 		$this->assertSame(['"news"'], $this->readFields(0)['v:section']);
+	}
+
+	public function testSendsTextAlongWithHtml(): void
+	{
+		$this->createAdapter()->send([$this->firstEmailAccount], $this->createMessage()->withText('Příliš žluťoučký'));
+
+		$fields = $this->readFields(0);
+
+		$this->assertSame([['<p>Content</p>'], ['Příliš žluťoučký']], [$fields['html'], $fields['text']]);
 	}
 
 	public function testSendsAttachments(): void

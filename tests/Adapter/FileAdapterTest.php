@@ -219,4 +219,18 @@ final class FileAdapterTest extends TestCase
 		$this->assertFileExists(sprintf('%s/%s', $directory, $attachment['file']));
 	}
 
+	public function testCapturesTextBesideTheBody(): void
+	{
+		$directory = $this->createTemporaryDirectory();
+		$message = new HtmlMessage('<p>Content</p>', 'Subject', new EmailAccount('sender@example.com'), text: 'Content');
+
+		(new FileAdapter($directory))->send([$this->firstEmailAccount], $message);
+
+		[$capturePrefix, $values] = $this->readOnlySendCapture($directory);
+
+		/** @var array{message: array{text_file: string}} $values */
+		$this->assertSame(sprintf('%s.txt', $capturePrefix), $values['message']['text_file']);
+		$this->assertStringEqualsFile(sprintf('%s/%s', $directory, $values['message']['text_file']), 'Content');
+	}
+
 }

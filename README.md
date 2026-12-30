@@ -102,11 +102,14 @@ The extension registers no mailer and no adapter, and plugins need a PSR-14 even
 
 ```php
 $message = (new HtmlMessage('<p>Hello</p>', 'Subject', new EmailAccount('noreply@example.com', 'Example')))
+	->withText('Hello')
 	->withReplyTo(new EmailAccount('support@example.com'))
 	->withAttachment(new EmailAttachment('invoice.pdf', $bytes, 'application/pdf'));
 
 $mailer->send([new EmailAccount('jan@example.com', 'Jan')], $message, 'notifications', 'article');
 ```
+
+The plain text version is optional. It travels in the same email as the html one and the recipient's client picks which to show.
 
 `ManagedMailer` leaves out recipients who are unsubscribed or suspended. Every recipient gets a message of their own and sees no other address.
 

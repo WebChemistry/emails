@@ -9,6 +9,7 @@ final readonly class HtmlMessage implements Message
 
 	/**
 	 * @param list<EmailAttachment> $attachments
+	 * @param string|null $text The same content as plain text, sent along with the html for clients that prefer it.
 	 */
 	public function __construct(
 		private string $body,
@@ -16,6 +17,7 @@ final readonly class HtmlMessage implements Message
 		private EmailAccount $sender,
 		private ?EmailAccount $replyTo = null,
 		private array $attachments = [],
+		private ?string $text = null,
 	)
 	{
 	}
@@ -23,6 +25,14 @@ final readonly class HtmlMessage implements Message
 	public function getBody(): string
 	{
 		return $this->body;
+	}
+
+	/**
+	 * The plain text version of the body; null when the message is sent as html only.
+	 */
+	public function getText(): ?string
+	{
+		return $this->text;
 	}
 
 	public function getSubject(): string
@@ -60,6 +70,15 @@ final readonly class HtmlMessage implements Message
 	public function withReplyTo(EmailAccount $replyTo): self
 	{
 		return clone($this, ['replyTo' => $replyTo]);
+	}
+
+	/**
+	 * The same message with a plain text version sent along with the html one.
+	 */
+	#[NoDiscard('the message itself does not change')]
+	public function withText(string $text): self
+	{
+		return clone($this, ['text' => $text]);
 	}
 
 	/**

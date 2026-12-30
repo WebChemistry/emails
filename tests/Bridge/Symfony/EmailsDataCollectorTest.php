@@ -114,10 +114,11 @@ final class EmailsDataCollectorTest extends TestCase
 		$this->assertSame([], $collector->getOperations());
 	}
 
-	public function testDescribesReplyToAndAttachments(): void
+	public function testDescribesTextReplyToAndAttachments(): void
 	{
 		$collector = new EmailsDataCollector();
 		$message = (new HtmlMessage('<p>Hello</p>', 'Subject', new EmailAccount('sender@example.com')))
+			->withText('Hello')
 			->withReplyTo(new EmailAccount('reply@example.com', 'Reply'))
 			->withAttachment(new EmailAttachment('notes.txt', 'attachment-bytes', 'text/plain'));
 
@@ -126,6 +127,7 @@ final class EmailsDataCollectorTest extends TestCase
 
 		[$sent] = $collector->getSentEmails();
 
+		$this->assertSame('Hello', $sent['text']);
 		$this->assertSame('Reply <reply@example.com>', $sent['reply_to']);
 		$this->assertSame(['notes.txt (text/plain, 16 B)'], $sent['attachments']);
 		$this->assertStringNotContainsString('attachment-bytes', serialize($collector));

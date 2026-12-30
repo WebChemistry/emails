@@ -93,6 +93,16 @@ final class AmazonAdapterTest extends TestCase
 		], $headers);
 	}
 
+	public function testSendsTextAlongWithHtml(): void
+	{
+		$this->createAdapter()->send([$this->firstEmailAccount], $this->createMessage()->withText('Příliš žluťoučký'));
+
+		$this->assertEquals([
+			'Html' => ['Data' => '<p>Content</p>', 'Charset' => 'UTF-8'],
+			'Text' => ['Data' => 'Příliš žluťoučký', 'Charset' => 'UTF-8'],
+		], $this->requests[0]['Content']['Simple']['Body']);
+	}
+
 	public function testSendsAttachments(): void
 	{
 		$message = $this->createMessage()->withAttachment(new EmailAttachment('notes.txt', "text\0bytes", 'text/plain'));

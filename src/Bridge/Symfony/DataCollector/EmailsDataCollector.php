@@ -20,7 +20,7 @@ final class EmailsDataCollector extends DataCollector implements LateDataCollect
 	public const Name = 'webchemistry_emails';
 
 	/**
-	 * @var list<array{recipients: list<string>, subject: string|null, sender: string|null, reply_to: string|null, section: string|null, category: string|null, body: string|null, attachments: list<string>}>
+	 * @var list<array{recipients: list<string>, subject: string|null, sender: string|null, reply_to: string|null, section: string|null, category: string|null, body: string|null, text: string|null, attachments: list<string>}>
 	 */
 	private array $sent = [];
 
@@ -54,6 +54,7 @@ final class EmailsDataCollector extends DataCollector implements LateDataCollect
 			'section' => $options[Mailer::SectionOption] ?? null,
 			'category' => $options[Mailer::CategoryOption] ?? null,
 			'body' => $message instanceof HtmlMessage ? $message->getBody() : null,
+			'text' => $message instanceof HtmlMessage ? $message->getText() : null,
 			// Described, not kept: the profile is written to disk and the files may be large.
 			'attachments' => array_map(
 				static fn (EmailAttachment $attachment): string => sprintf('%s (%s, %d B)', $attachment->fileName, $attachment->contentType, strlen($attachment->content)),
@@ -96,7 +97,7 @@ final class EmailsDataCollector extends DataCollector implements LateDataCollect
 	}
 
 	/**
-	 * @return list<array{recipients: list<string>, subject: string|null, sender: string|null, reply_to: string|null, section: string|null, category: string|null, body: string|null, attachments: list<string>}>
+	 * @return list<array{recipients: list<string>, subject: string|null, sender: string|null, reply_to: string|null, section: string|null, category: string|null, body: string|null, text: string|null, attachments: list<string>}>
 	 */
 	public function getSentEmails(): array
 	{

@@ -70,4 +70,23 @@ final class HtmlMessageTest extends TestCase
 		$this->assertNull($message->getReplyTo());
 	}
 
+	public function testTextIsOptional(): void
+	{
+		$attachment = new EmailAttachment('screenshot.png', 'bytes', 'image/png');
+		$replyTo = new EmailAccount('reply@example.com');
+		$message = new HtmlMessage('<p>Body</p>', 'Subject', new EmailAccount('sender@example.com'), $replyTo, [$attachment]);
+
+		$withText = $message->withText('Body');
+
+		$this->assertNull($message->getText());
+		$this->assertSame(['Body', '<p>Body</p>', 'Subject', $replyTo, [$attachment]], [
+			$withText->getText(),
+			$withText->getBody(),
+			$withText->getSubject(),
+			$withText->getReplyTo(),
+			$withText->getAttachments(),
+		]);
+		$this->assertSame('Body', $withText->withReplyTo($replyTo)->withAttachment($attachment)->getText());
+	}
+
 }

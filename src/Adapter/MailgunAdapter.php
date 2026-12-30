@@ -72,6 +72,12 @@ final readonly class MailgunAdapter extends AbstractAdapter
 		$builder->setSubject($message->getSubject());
 		$builder->setHtmlBody($message->getBody());
 
+		$text = $message->getText();
+
+		if ($text !== null) {
+			$builder->setTextBody($text);
+		}
+
 		// The SDK takes no content type for an attachment; its multipart builder guesses one from the file name's extension.
 		foreach ($message->getAttachments() as $attachment) {
 			// It also cuts the name at the last slash, so "2026/12.pdf" would arrive as "12.pdf".
