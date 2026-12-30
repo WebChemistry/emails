@@ -2,27 +2,24 @@
 
 namespace WebChemistry\Emails\Exception;
 
-use RuntimeException;
-use Throwable;
-
 /**
- * Some recipients got the message and some did not. Thrown by adapters that send to each recipient separately,
- * after they tried everyone, so that a retry can go only to the addresses in $failures.
+ * Some recipients got the message, or some accounts were saved, and some were not. Thrown after everyone was
+ * tried, so that a retry can go only to the addresses in $failures.
  */
-final class PartialDeliveryException extends RuntimeException
+final class PartialDeliveryException extends MailerException
 {
 
 	/**
-	 * @param non-empty-array<string, Throwable> $failures What went wrong, by the recipient's email address.
+	 * @param non-empty-array<string, MailerException> $failures What went wrong, by the email address.
 	 */
 	public function __construct(
 		public readonly array $failures,
 	)
 	{
-		$first = $failures[array_key_first($failures)];
+		$first = array_first($failures);
 
 		parent::__construct(
-			sprintf('Sending failed for %d recipient(s), the first error was: %s', count($failures), $first->getMessage()),
+			sprintf('Failed for %d email address(es), the first error was: %s', count($failures), $first->getMessage()),
 			previous: $first,
 		);
 	}

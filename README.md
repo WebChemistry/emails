@@ -112,11 +112,14 @@ $mailer->send([new EmailAccount('jan@example.com', 'Jan')], $message, 'notificat
 | --- | --- | --- |
 | `MailgunAdapter` | `HtmlMessage` | Batches of 1000 recipients. The type of an attachment is guessed from its extension. |
 | `AmazonAdapter` | `HtmlMessage` | One request per recipient. |
-| `ElasticEmailAdapter` | `TemplateMessage` | |
+| `ElasticEmailAdapter` | `TemplateMessage` | Does not send the unsubscribe link of the library. |
 | `MailerliteAdapter` | - | Only manages subscribers through `operate()`. |
 | `FileAdapter`, `InMemoryAdapter` | any | For development and tests. |
 
-When Amazon SES refuses only some recipients, the rest still get the message and `PartialDeliveryException` is thrown; its `$failures` holds the errors by address. Retry only those: sending to the original list again would send duplicates.
+When the provider refuses a message or cannot be reached, every adapter throws `MailerException` with the original error in `getPrevious()`. Two exceptions extend it:
+
+- `HttpClientException` from Elastic Email and MailerLite has the status code of the response.
+- `PartialDeliveryException` means that Amazon SES refused only some recipients, or MailerLite only some accounts, and the rest went through. Its `$failures` holds the errors by address. Retry only those: sending to the original list again would send duplicates.
 
 ### Sections and categories
 
@@ -199,7 +202,8 @@ ALTER TABLE email_subscriptions DROP PRIMARY KEY, ADD PRIMARY KEY (email, sectio
 
 - `EmailManager` has a new method `emailDelivered()`; add it to your own implementations.
 - `AmazonAdapter` sends one request per recipient instead of one message to all of them, sends attachments and needs `aws/aws-sdk-php` 3.342.20 or newer.
-- `ElasticEmailAdapter` and `MailerliteAdapter` throw `HttpClientException` for every error status.
+- Adapters throw `MailerException` instead of the exceptions of the Mailgun, AWS and Symfony clients.
+- `MailerliteAdapter` reports accounts refused inside a batch, and a failed batch does not stop the next ones.
 - `SelectiveAdapter` also picks an adapter by the section of the message.
 - `SectionSubscriptionMap::set()` keeps the state of missing categories and throws for unknown ones.
 - `EmailResubscribedEvent` is dispatched only when the recipient is really subscribed again.

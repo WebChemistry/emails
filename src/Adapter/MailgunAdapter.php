@@ -3,8 +3,12 @@
 namespace WebChemistry\Emails\Adapter;
 
 use InvalidArgumentException;
+use Mailgun\Exception as MailgunException;
 use Mailgun\Mailgun;
+use Psr\Http\Client\ClientExceptionInterface;
 use SensitiveParameter;
+use WebChemistry\Emails\EmailAccount;
+use WebChemistry\Emails\Exception\MailerException;
 use WebChemistry\Emails\HtmlMessage;
 use WebChemistry\Emails\Mailer;
 use WebChemistry\Emails\Message;
@@ -37,6 +41,22 @@ final readonly class MailgunAdapter extends AbstractAdapter
 			throw new InvalidArgumentException(sprintf('Message must be instance of %s.', HtmlMessage::class));
 		}
 
+		try {
+			$this->sendBatches($recipients, $message, $options);
+		} catch (MailgunException | ClientExceptionInterface $exception) {
+			throw new MailerException($exception->getMessage(), previous: $exception);
+		}
+	}
+
+	/**
+	 * @param EmailAccount[] $recipients
+	 * @param mixed[] $options
+	 *
+	 * @throws MailgunException
+	 * @throws ClientExceptionInterface
+	 */
+	private function sendBatches(array $recipients, HtmlMessage $message, array $options): void
+	{
 		$sender = $message->getSender();
 
 		$builder = $this->client->messages()->getBatchMessage($this->domain);

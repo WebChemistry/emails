@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use SensitiveParameter;
 use Throwable;
 use WebChemistry\Emails\EmailAttachment;
+use WebChemistry\Emails\Exception\MailerException;
 use WebChemistry\Emails\Exception\PartialDeliveryException;
 use WebChemistry\Emails\HtmlMessage;
 use WebChemistry\Emails\Mailer;
@@ -52,7 +53,7 @@ final readonly class AmazonAdapter extends AbstractAdapter
 	 * Sends a separate message to each recipient, so nobody sees the addresses of the others. A failure does not
 	 * stop the rest; when only some recipients fail, the exception says which.
 	 *
-	 * @throws PartialDeliveryException
+	 * @throws MailerException
 	 */
 	public function send(array $recipients, Message $message, array $options = []): void
 	{
@@ -98,7 +99,7 @@ final readonly class AmazonAdapter extends AbstractAdapter
 
 				$sentCount++;
 			} catch (Throwable $exception) {
-				$failures[$recipient->email] = $exception;
+				$failures[$recipient->email] = new MailerException($exception->getMessage(), previous: $exception);
 			}
 		}
 
@@ -108,7 +109,7 @@ final readonly class AmazonAdapter extends AbstractAdapter
 
 		// Nobody got the message, so there is nothing partial about it and the original error says it best.
 		if ($sentCount === 0) {
-			throw $failures[array_key_first($failures)];
+			throw array_first($failures);
 		}
 
 		throw new PartialDeliveryException($failures);

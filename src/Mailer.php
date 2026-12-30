@@ -2,7 +2,7 @@
 
 namespace WebChemistry\Emails;
 
-use WebChemistry\Emails\Exception\HttpClientException;
+use WebChemistry\Emails\Exception\MailerException;
 use WebChemistry\Emails\Section\SectionCategory;
 
 interface Mailer
@@ -16,7 +16,7 @@ interface Mailer
 	 * @param EmailAccount[] $recipients
 	 * @param mixed[] $options Mailer specific options
 	 *
-	 * @throws HttpClientException
+	 * @throws MailerException
 	 */
 	public function send(
 		array $recipients,
@@ -31,7 +31,7 @@ interface Mailer
 	 * @param string[] $groups
 	 * @param mixed[] $options Mailer specific options
 	 *
-	 * @throws HttpClientException
+	 * @throws MailerException
 	 */
 	public function operate(
 		array $accounts,

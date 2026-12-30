@@ -5,11 +5,13 @@ namespace WebChemistry\Emails\Adapter;
 use InvalidArgumentException;
 use SensitiveParameter;
 use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 use WebChemistry\Emails\EmailAccount;
 use WebChemistry\Emails\EmailAccountWithFields;
 use WebChemistry\Emails\Exception\HttpClientException;
+use WebChemistry\Emails\Exception\MailerException;
 use WebChemistry\Emails\Message;
 use WebChemistry\Emails\SubscriberEmailAccount;
 use WebChemistry\Emails\TemplateMessage;
@@ -29,7 +31,7 @@ final readonly class ElasticEmailAdapter extends AbstractAdapter
 	 * @param EmailAccount[] $recipients
 	 * @param mixed[] $options Mailer specific options
 	 *
-	 * @throws HttpClientException
+	 * @throws MailerException
 	 */
 	public function send(array $recipients, Message $message, array $options = []): void
 	{
@@ -62,6 +64,8 @@ final readonly class ElasticEmailAdapter extends AbstractAdapter
 				->getContent(); // throws an exception if the response is not successful
 		} catch (HttpExceptionInterface $exception) {
 			throw new HttpClientException($exception->getResponse());
+		} catch (TransportExceptionInterface $exception) {
+			throw new MailerException($exception->getMessage(), previous: $exception);
 		}
 	}
 

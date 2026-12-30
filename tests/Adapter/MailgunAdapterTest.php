@@ -4,8 +4,10 @@ namespace Tests\Adapter;
 
 use GuzzleHttp\Psr7\Response;
 use InvalidArgumentException;
+use Mailgun\Exception as MailgunException;
 use Mailgun\HttpClient\HttpClientConfigurator;
 use Mailgun\Mailgun;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -13,6 +15,7 @@ use Tests\TestCase;
 use WebChemistry\Emails\Adapter\MailgunAdapter;
 use WebChemistry\Emails\EmailAccount;
 use WebChemistry\Emails\EmailAttachment;
+use WebChemistry\Emails\Exception\MailerException;
 use WebChemistry\Emails\HtmlMessage;
 use WebChemistry\Emails\Mailer;
 use WebChemistry\Emails\TemplateMessage;
@@ -23,11 +26,13 @@ final class MailgunAdapterTest extends TestCase implements ClientInterface
 	/** @var list<RequestInterface> None of them leaves the process. */
 	private array $requests = [];
 
+	private int $statusCode = 200;
+
 	public function sendRequest(RequestInterface $request): ResponseInterface
 	{
 		$this->requests[] = $request;
 
-		return new Response(200, ['Content-Type' => 'application/json'], '{"id":"<id@example.com>","message":"Queued"}');
+		return new Response($this->statusCode, ['Content-Type' => 'application/json'], '{"id":"<id@example.com>","message":"Queued"}');
 	}
 
 	public function testSendsTheMessage(): void
@@ -101,6 +106,21 @@ final class MailgunAdapterTest extends TestCase implements ClientInterface
 			foreach ($fields['to'] as $email) {
 				$this->assertSame(sprintf('https://example.com/?u=%s', $email), $variables[$email]['unsubscribe_link']);
 			}
+		}
+	}
+
+	#[TestWith([401])]
+	#[TestWith([500])]
+	public function testReportsErrorAsDocumented(int $statusCode): void
+	{
+		$this->statusCode = $statusCode;
+
+		try {
+			$this->createAdapter()->send([$this->firstEmailAccount], $this->createMessage());
+
+			$this->fail('The error must be reported.');
+		} catch (MailerException $exception) {
+			$this->assertInstanceOf(MailgunException::class, $exception->getPrevious());
 		}
 	}
 

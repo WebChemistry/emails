@@ -2,10 +2,12 @@
 
 namespace WebChemistry\Emails\Exception;
 
-use RuntimeException;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
-final class HttpClientException extends RuntimeException
+/**
+ * The provider answered with an error status.
+ */
+final class HttpClientException extends MailerException
 {
 
 	public function __construct(

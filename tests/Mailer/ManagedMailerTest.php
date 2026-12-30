@@ -9,6 +9,7 @@ use Tests\TestCase;
 use WebChemistry\Emails\Adapter\AbstractAdapter;
 use WebChemistry\Emails\Adapter\InMemoryAdapter;
 use WebChemistry\Emails\EmailAccount;
+use WebChemistry\Emails\Exception\MailerException;
 use WebChemistry\Emails\Exception\PartialDeliveryException;
 use WebChemistry\Emails\HtmlMessage;
 use WebChemistry\Emails\Mailer;
@@ -125,7 +126,7 @@ final class ManagedMailerTest extends TestCase
 
 	public function testCountsTheMessageOnlyForThoseWhoGotIt(): void
 	{
-		$exception = new PartialDeliveryException([$this->firstEmail => new RuntimeException('Refused.')]);
+		$exception = new PartialDeliveryException([$this->firstEmail => new MailerException('Refused.')]);
 
 		try {
 			$this->createFailingMailer($exception)->send(

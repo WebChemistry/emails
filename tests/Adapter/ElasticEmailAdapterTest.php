@@ -10,6 +10,7 @@ use Tests\TestCase;
 use WebChemistry\Emails\Adapter\ElasticEmailAdapter;
 use WebChemistry\Emails\EmailAccount;
 use WebChemistry\Emails\Exception\HttpClientException;
+use WebChemistry\Emails\Exception\MailerException;
 use WebChemistry\Emails\HtmlMessage;
 use WebChemistry\Emails\SubscriberEmailAccount;
 use WebChemistry\Emails\TemplateMessage;
@@ -60,6 +61,14 @@ final class ElasticEmailAdapterTest extends TestCase
 			$this->assertSame($statusCode, $exception->getStatusCode());
 			$this->assertStringContainsString('Refused', $exception->getMessage());
 		}
+	}
+
+	public function testReportsUnreachableProvider(): void
+	{
+		$this->expectException(MailerException::class);
+		$this->expectExceptionMessage('Connection refused');
+
+		$this->createAdapter(new MockResponse('', ['error' => 'Connection refused']))->send([$this->firstEmailAccount], $this->createMessage());
 	}
 
 	public function testRejectsMessageWithoutSender(): void

@@ -14,6 +14,7 @@ use Tests\TestCase;
 use WebChemistry\Emails\Adapter\AmazonAdapter;
 use WebChemistry\Emails\EmailAccount;
 use WebChemistry\Emails\EmailAttachment;
+use WebChemistry\Emails\Exception\MailerException;
 use WebChemistry\Emails\Exception\PartialDeliveryException;
 use WebChemistry\Emails\HtmlMessage;
 use WebChemistry\Emails\Mailer;
@@ -119,7 +120,7 @@ final class AmazonAdapterTest extends TestCase
 			$this->fail('The failure must be reported.');
 		} catch (PartialDeliveryException $exception) {
 			$this->assertSame([$this->firstEmail], array_keys($exception->failures));
-			$this->assertInstanceOf(AwsException::class, $exception->failures[$this->firstEmail]);
+			$this->assertInstanceOf(AwsException::class, $exception->failures[$this->firstEmail]->getPrevious());
 		}
 
 		$this->assertCount(2, $this->requests);
@@ -129,9 +130,14 @@ final class AmazonAdapterTest extends TestCase
 	{
 		$this->refusedEmails = [$this->firstEmail, $this->secondEmail];
 
-		$this->expectException(AwsException::class);
+		try {
+			$this->createAdapter()->send([$this->firstEmailAccount, $this->secondEmailAccount], $this->createMessage());
 
-		$this->createAdapter()->send([$this->firstEmailAccount, $this->secondEmailAccount], $this->createMessage());
+			$this->fail('The failure must be reported.');
+		} catch (MailerException $exception) {
+			$this->assertNotInstanceOf(PartialDeliveryException::class, $exception);
+			$this->assertInstanceOf(AwsException::class, $exception->getPrevious());
+		}
 	}
 
 	public function testRejectsOtherThanHtmlMessage(): void
