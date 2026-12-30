@@ -86,6 +86,23 @@ final class MailgunWebhookProcessorTest extends TestCase
 		$this->assertSame(0, $this->inactivityPlugin->getCount($this->email, $this->sections->getSection('notifications')));
 	}
 
+	public function testClickCountsAsOpen(): void
+	{
+		$section = $this->sections->getSection('section');
+		$this->inactivityPlugin->incrementCounter($this->email, $section, 2);
+		$this->manager->softBounce($this->email);
+
+		$code = $this->webhook->process(
+			$this->manager,
+			$this->createSignedRequest(['event' => 'clicked', 'url' => 'https://example.com', 'user-variables' => ['section' => 'section']]),
+			'notifications',
+		);
+
+		$this->assertSame(WebhookResult::Success, $code);
+		$this->assertSame(0, $this->inactivityPlugin->getCount($this->email, $section));
+		$this->assertSame(0, $this->softBounceModel->getBounceCount($this->email));
+	}
+
 	public function testHardBounce(): void
 	{
 		$request = $this->createRequest(__DIR__ . '/mailgun/hard_bounce.http');

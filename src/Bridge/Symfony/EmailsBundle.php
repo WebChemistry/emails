@@ -114,7 +114,8 @@ final class EmailsBundle extends AbstractBundle
 									->children()
 										->scalarNode('class')->isRequired()->end()
 										->arrayNode('arguments')
-											->scalarPrototype()->end()
+											->info('An item with a class of its own, { class: ..., arguments: [...] }, becomes an object.')
+											->variablePrototype()->end()
 											->defaultValue([])
 										->end()
 									->end()
@@ -271,7 +272,7 @@ final class EmailsBundle extends AbstractBundle
 	}
 
 	/**
-	 * @param array<non-empty-string, array{categories: list<string>, unsubscribable: bool, unsubscribe_all_categories: bool, configs: list<array{class: class-string, arguments: list<string>}>}> $sections
+	 * @param array<non-empty-string, array{categories: list<string>, unsubscribable: bool, unsubscribe_all_categories: bool, configs: list<array{class: class-string, arguments: mixed[]}>}> $sections
 	 */
 	private function registerSections(array $sections, ContainerBuilder $builder): void
 	{
@@ -281,7 +282,7 @@ final class EmailsBundle extends AbstractBundle
 			$configs = [];
 
 			foreach ($section['configs'] as $configItem) {
-				$configs[] = new Definition($configItem['class'], $configItem['arguments']);
+				$configs[] = new Definition($configItem['class'], $this->createArguments($configItem['arguments']));
 			}
 
 			$blueprint = new Definition(SectionBlueprint::class, [
@@ -294,6 +295,27 @@ final class EmailsBundle extends AbstractBundle
 
 			$sectionsDefinition->addMethodCall('add', [$blueprint]);
 		}
+	}
+
+	/**
+	 * @param mixed[] $arguments
+	 * @return mixed[]
+	 */
+	private function createArguments(array $arguments): array
+	{
+		foreach ($arguments as $key => $argument) {
+			if (!is_array($argument)) {
+				continue;
+			}
+
+			$nested = $argument['arguments'] ?? [];
+
+			$arguments[$key] = is_string($argument['class'] ?? null) && is_array($nested)
+				? new Definition($argument['class'], $this->createArguments($nested))
+				: $this->createArguments($argument);
+		}
+
+		return $arguments;
 	}
 
 }

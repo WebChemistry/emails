@@ -66,7 +66,8 @@ final class MailgunWebhookProcessor implements WebhookProcessor
 
 		$section = $this->resolveSection($manager, $payload, $section);
 
-		if ($event === 'opened') {
+		// A click proves the message was read even where the images that track opens are blocked.
+		if ($event === 'opened' || $event === 'clicked') {
 			$manager->emailOpened($email, $section);
 		} else if ($event === 'delivered') {
 			$manager->emailDelivered($email);

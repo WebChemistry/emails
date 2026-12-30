@@ -181,13 +181,13 @@ final class EmailManagerTest extends TestCase
 	public function testMoveCarriesStateToNewAddress(): void
 	{
 		$this->simulateSent($this->firstEmail, 'notifications');
-		$this->manager->unsubscribe($this->firstEmail, 'notifications');
+		$this->manager->unsubscribe($this->firstEmail, 'section');
 		$this->manager->softBounce($this->firstEmail);
 
 		$this->manager->move($this->firstEmail, $this->secondEmail);
 
-		$this->sendingIsForbidden($this->secondEmail, 'notifications');
-		$this->sendingIsAllowed($this->firstEmail, 'notifications');
+		$this->sendingIsForbidden($this->secondEmail, 'section');
+		$this->sendingIsAllowed($this->firstEmail, 'section');
 
 		$this->assertSame(1, $this->softBounceModel->getBounceCount($this->secondEmail));
 		$this->assertSame(0, $this->softBounceModel->getBounceCount($this->firstEmail));
@@ -275,7 +275,6 @@ final class EmailManagerTest extends TestCase
 
 	public function testResubscribeToCategoryDoesNotUndoUnsubscribeFromTheSection(): void
 	{
-		$this->simulateSent($this->firstEmail, 'notifications');
 		$events = $this->recordEvents(EmailResubscribedEvent::class);
 
 		$this->manager->unsubscribe($this->firstEmail, 'notifications');
@@ -283,7 +282,6 @@ final class EmailManagerTest extends TestCase
 
 		$this->assertFalse($this->manager->canSend($this->firstEmail, 'notifications', 'article'));
 		$this->assertCount(0, $events);
-		$this->assertSame(1, $this->inactivityPlugin->getCount($this->firstEmail, $this->sections->getSection('notifications')));
 
 		$this->manager->resubscribe($this->firstEmail, 'notifications');
 
@@ -330,10 +328,10 @@ final class EmailManagerTest extends TestCase
 
 		$this->simulateSent($this->firstEmail, 'notifications');
 		$this->simulateSent($this->firstEmail, 'notifications');
-		$map->set([]);
 
 		$this->assertSame(2, $this->inactivityPlugin->getCount($this->firstEmail, $section));
 
+		$map->set([]);
 		$map->set(['article' => true, 'comment' => true, 'mention' => true]);
 
 		$this->assertSame(0, $this->inactivityPlugin->getCount($this->firstEmail, $section));

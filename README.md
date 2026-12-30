@@ -62,7 +62,7 @@ emails:
             unsubscribe_all_categories: false
         newsletter:
             configs:
-                - { class: WebChemistry\Emails\Plugin\Inactivity\InactivityConfig, arguments: [20] }
+                - { class: WebChemistry\Emails\Plugin\Inactivity\InactivityConfig, arguments: [60] }
 
 services:
     WebChemistry\Emails\Plugin\Inactivity\InactivityPlugin:
@@ -89,7 +89,7 @@ emails:
 		  unsubscribeAllCategories: false
 		- name: newsletter
 		  configs:
-			- WebChemistry\Emails\Plugin\Inactivity\InactivityConfig(20)
+			- WebChemistry\Emails\Plugin\Inactivity\InactivityConfig(60)
 
 services:
 	- WebChemistry\Emails\Mailer\ManagedMailer
@@ -177,14 +177,56 @@ $result = (new MailgunWebhookProcessor($signingKey))->process(
 
 Map the result to a status code: `Success` 200, `BadRequest` 400, `InvalidSignature` 403, `MethodNotAllowed` 405.
 
-Turn on these events in Mailgun: `permanent_fail`, `complained`, `unsubscribed`, `delivered` and `opened`. Only soft bounces in a row count towards the limit, and it is `delivered` and `opened` that break the row.
+Turn on these events in Mailgun: `permanent_fail`, `complained`, `unsubscribed`, `delivered`, `opened` and `clicked`. Only soft bounces in a row count towards the limit, and any of the last three breaks the row.
+
+A click counts as an open, so recipients who block images do not look inactive. Mailgun reports clicks only with click tracking turned on for the domain, which rewrites the links in all your messages.
 
 The signature is verified, but its age and repeated use are not. For the other providers call the methods of `EmailManager` yourself.
 
 ## Plugins
 
-- `InactivityPlugin` with `InactivityConfig(20)` on a section unsubscribes a recipient who opened none of more than 20 messages in a row. **It needs open events.** Only the Mailgun webhook reports them; with another provider call `EmailManager::emailOpened()`, or everybody ends up unsubscribed.
+- `InactivityPlugin` with `InactivityConfig(60)` on a section unsubscribes a recipient who neither opened nor clicked any of more than 60 messages in a row. **It needs open events.** Only the Mailgun webhook reports them; with another provider call `EmailManager::emailOpened()`, or everybody ends up unsubscribed.
 - `LastSentPlugin` with `LastSentConfig('8 hours')` on a section skips a recipient who got a message of that section in the last 8 hours. Call `EmailManager::cleanup()` periodically to delete old records.
+
+### Re-engagement
+
+A series of messages, also called a winback, that tries to bring an inactive recipient back before they are unsubscribed. Each has the number of days of inactivity after which it is due, and a subject and a body of its own:
+
+```yaml
+notifications:
+    configs:
+        - class: WebChemistry\Emails\Plugin\Inactivity\InactivityConfig
+          arguments:
+              $limit: 60
+              $reengagements:
+                  - class: WebChemistry\Emails\Plugin\Inactivity\Reengagement
+                    arguments: [14, 'We miss you', '<p>... <a href="{resubscribeLink}">Keep me subscribed</a></p>']
+                  - class: WebChemistry\Emails\Plugin\Inactivity\Reengagement
+                    arguments: [28, 'Shall we stop?', '<p>... <a href="{resubscribeLink}">No, keep writing</a></p>']
+```
+
+In Nette write `InactivityConfig(60, [Reengagement(14, ...), Reengagement(28, ...)])` with the full class names.
+
+Register the sender next to `InactivityPlugin` and call `ReengagementSender::send()` once a day:
+
+```yaml
+services:
+    WebChemistry\Emails\Plugin\Inactivity\ReengagementSender:
+        autowire: true
+    WebChemistry\Emails\Plugin\Inactivity\ReengagementMessageFactory:
+        class: WebChemistry\Emails\Plugin\Inactivity\DefaultReengagementMessageFactory
+        arguments:
+            - !service { class: WebChemistry\Emails\EmailAccount, arguments: ['noreply@example.com', 'Example'] }
+```
+
+- **Timing.** Everybody starts with the first message and the gap runs from the one really sent: somebody inactive for 120 days gets the first one today and the second one in 14 days. Inactivity starts with the first message that was not opened, even a single one.
+- **Activity.** An open, a click, the link or any change of the subscription ends the series. The next one starts from the beginning.
+- **Unsubscribing.** With re-engagement messages nobody is unsubscribed before the last one was sent and 14 more days (`$graceDays`) passed, no matter how many messages they got.
+- **Link.** `{resubscribeLink}` also brings back those who were unsubscribed for inactivity in the meantime. Categories the recipient turned off stay off.
+- **Templates and languages.** Give only the days, `arguments: [60, [14, 28]]`, and register your own `ReengagementMessageFactory`. It gets the `Reengagement` with its days, the address, the section and the link, and returns the message.
+- **Large batches.** `send(500)` sends 500 messages at most and leaves the rest for the next run.
+
+These messages go straight to the adapter, so `LastSentPlugin` does not hold them back and they do not count towards the limit.
 
 ## Confirmation codes
 
@@ -197,6 +239,23 @@ $decoded?->arguments;
 ```
 
 A code never expires and can be used repeatedly. Attach the time of issue, as above, and check it when that matters.
+
+## Upgrading from 2.0 to 2.1
+
+If you use `InactivityPlugin`, add the new columns before deploying:
+
+```sql
+ALTER TABLE email_inactivity_counters
+	ADD inactive_since DATETIME DEFAULT NULL,
+	ADD reengagement_days INT DEFAULT 0 NOT NULL,
+	ADD reengagement_at DATETIME DEFAULT NULL;
+```
+
+Nothing recorded so far says since when a recipient has been inactive, so for the existing counters the days start with the next message. When your application knows better, for example from the last sign-in, fill in `inactive_since` yourself.
+
+- Clicks reported by Mailgun count as opens.
+- Any unsubscription resets the inactivity counter of the section.
+- A resubscribe link of a whole section keeps the categories the recipient turned off, unless they left the whole section themselves.
 
 ## Upgrading from 1.x to 2.0
 

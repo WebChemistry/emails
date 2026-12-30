@@ -95,9 +95,23 @@ final readonly class DefaultEmailManager implements EmailManager
 
 		if ($value instanceof DecodedUnsubscribeValue) {
 			$this->unsubscribe([$value->email], $value->section, $value->category);
-		} else {
-			$this->resubscribe($value->email, $value->section, $value->category);
+
+			return;
 		}
+
+		$section = $this->sections->getSection($value->section);
+
+		// Only somebody who left the whole section returns to all of it. For the others the link confirms their
+		// interest and must not turn on the categories they turned off.
+		if ($value->category === SectionCategory::Global && $this->subscriptionModel->getInfo($value->email, $section)->getReason() !== UnsubscribeType::User) {
+			$this->subscriptionModel->recordActivity($value->email, $section);
+
+			$this->dispatcher?->dispatch(new EmailResubscribedEvent($value->email, $section));
+
+			return;
+		}
+
+		$this->resubscribe($value->email, $value->section, $value->category);
 	}
 
 	public function resubscribe(string $email, string $section, string $category = SectionCategory::Global): void

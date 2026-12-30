@@ -3,6 +3,7 @@
 namespace Tests;
 
 use PHPUnit\Framework\Attributes\Before;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use WebChemistry\Emails\Common\Encoder;
 use WebChemistry\Emails\DefaultEmailManager;
@@ -24,6 +25,8 @@ trait EmailManagerEnvironment
 
 	private InactivityPlugin $inactivityPlugin;
 
+	private MockClock $inactivityClock;
+
 	private EmailManager $manager;
 
 	private SubscriptionModel $subscriptionModel;
@@ -44,7 +47,8 @@ trait EmailManagerEnvironment
 		$this->unsubscribeLinkGenerator = new BaseUrlSubscribeLinkGenerator('http://example.com', $this->sections, $encoder);
 		$this->suspensionModel = new SuspensionModel($this->connectionAccessor);
 		$this->dispatcher = new EventDispatcher();
-		$this->inactivityPlugin = new InactivityPlugin($this->connectionAccessor);
+		$this->inactivityClock = new MockClock('2026-01-01 10:00:00');
+		$this->inactivityPlugin = new InactivityPlugin($this->connectionAccessor, $this->inactivityClock);
 		$this->dispatcher->addSubscriber($this->inactivityPlugin);
 		$this->manager = new DefaultEmailManager(
 			$this->sections,
