@@ -45,8 +45,7 @@ final class EntitySchema
 	{
 		$configuration = new Configuration();
 		$configuration->setMetadataDriverImpl(new AttributeDriver([__DIR__]));
-		$configuration->setProxyDir(sys_get_temp_dir());
-		$configuration->setProxyNamespace('Tests\Proxy');
+		$configuration->enableNativeLazyObjects(true);
 
 		return new EntityManager($connection, $configuration);
 	}

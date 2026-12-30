@@ -42,7 +42,7 @@ final readonly class SubscriptionModel
 			$values += $this->getSectionArrayOfBooleans($email, $section);
 		}
 
-		$unsetAll = $this->arrayAll($values, fn (bool $v): bool => !$v);
+		$unsetAll = array_all($values, fn (bool $v): bool => !$v);
 
 		if (!$unsetAll) {
 			// PHP turns a numeric category name used as a key into an integer.
@@ -277,22 +277,6 @@ final readonly class SubscriptionModel
 		foreach ($this->getUnsubscribedEmails($event->registry->getEmails(), $event->category) as $email) {
 			$event->registry->remove($email);
 		}
-	}
-
-	/**
-	 * @template TValue
-	 * @param TValue[] $value
-	 * @param callable(TValue $value): bool $fn
-	 */
-	private function arrayAll(array $value, callable $fn): bool
-	{
-		foreach ($value as $v) {
-			if (!$fn($v)) {
-				return false;
-			}
-		}
-
-		return true;
 	}
 
 }

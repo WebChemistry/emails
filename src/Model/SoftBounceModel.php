@@ -117,10 +117,7 @@ final readonly class SoftBounceModel
 			$query->forUpdate();
 		}
 
-		$values = $query->fetchFirstColumn();
-		$key = array_key_first($values);
-
-		return $key === null ? 0 : (int) $values[$key];
+		return (int) array_first($query->fetchFirstColumn());
 	}
 
 }

@@ -2,6 +2,8 @@
 
 namespace WebChemistry\Emails;
 
+use NoDiscard;
+
 final readonly class HtmlMessage implements Message
 {
 
@@ -54,17 +56,19 @@ final readonly class HtmlMessage implements Message
 	/**
 	 * The same message answered to another address; generated templates build their messages without one.
 	 */
+	#[NoDiscard('the message itself does not change')]
 	public function withReplyTo(EmailAccount $replyTo): self
 	{
-		return new self($this->body, $this->subject, $this->sender, $replyTo, $this->attachments);
+		return clone($this, ['replyTo' => $replyTo]);
 	}
 
 	/**
 	 * The same message with one more file after the ones it already carries.
 	 */
+	#[NoDiscard('the message itself does not change')]
 	public function withAttachment(EmailAttachment $attachment): self
 	{
-		return new self($this->body, $this->subject, $this->sender, $this->replyTo, [...$this->attachments, $attachment]);
+		return clone($this, ['attachments' => [...$this->attachments, $attachment]]);
 	}
 
 }

@@ -2,7 +2,7 @@
 
 Sends emails through Mailgun, Amazon SES or Elastic Email and keeps track of who may still get them: unsubscriptions per section and category, bounces, spam complaints and inactivity.
 
-- PHP 8.3+, MySQL 8, MariaDB or SQLite
+- PHP 8.5+, MySQL 8, MariaDB or SQLite
 - Doctrine DBAL 3.6+ or 4
 - Bridges for Symfony and Nette
 
@@ -179,7 +179,9 @@ $decoded?->arguments;
 
 A code never expires and can be used repeatedly. Attach the time of issue, as above, and check it when that matters.
 
-## Upgrading to the version with v2 tokens
+## Upgrading from 1.x to 2.0
+
+Requires PHP 8.5.
 
 **Database.** `type` is no longer a part of the primary key of `email_subscriptions`. Run this before deploying; the previous version works with the new key too:
 

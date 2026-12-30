@@ -48,7 +48,7 @@ final class Encoder
 
 	public function withType(EncodeType $type): self
 	{
-		return new self($this->secret, $type, $this->purpose);
+		return clone($this, ['type' => $type]);
 	}
 
 	public function withPurpose(string $purpose): self
