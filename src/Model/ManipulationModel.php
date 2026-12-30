@@ -2,9 +2,9 @@
 
 namespace WebChemistry\Emails\Model;
 
-use Doctrine\DBAL\Platforms\MySQLPlatform;
-use Doctrine\DBAL\Platforms\SqlitePlatform;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use LogicException;
+use WebChemistry\Emails\Common\PlatformQueryHelper;
 
 trait ManipulationModel
 {
@@ -26,7 +26,7 @@ trait ManipulationModel
 
 		[$expression, $columns, $parameters] = $this->buildValuesExpression($values);
 
-		if ($platform instanceof SqlitePlatform) {
+		if (PlatformQueryHelper::isSqlite($platform)) {
 			$stmt = $connection->prepare(sprintf(
 				'INSERT INTO %s (%s) VALUES %s ON CONFLICT(%s) DO %s',
 				$table,
@@ -35,7 +35,7 @@ trait ManipulationModel
 				implode(', ', $conflictColumns),
 				$onUpdate ? sprintf('UPDATE SET %s', $onUpdate('sqlite')) : 'NOTHING',
 			));
-		} else if ($platform instanceof MySQLPlatform) {
+		} else if ($platform instanceof AbstractMySQLPlatform) {
 			if ($onUpdate) {
 				$onUpdateExpression = $onUpdate('mysql');
 			} else {
@@ -72,9 +72,9 @@ trait ManipulationModel
 		$connection = $this->connectionAccessor->get();
 		$platform = $connection->getDatabasePlatform();
 
-		if ($platform instanceof SqlitePlatform) {
+		if (PlatformQueryHelper::isSqlite($platform)) {
 			$insert = 'INSERT OR IGNORE';
-		} else if ($platform instanceof MySQLPlatform) {
+		} else if ($platform instanceof AbstractMySQLPlatform) {
 			$insert = 'INSERT IGNORE';
 		} else {
 			throw new LogicException('Unsupported platform.');

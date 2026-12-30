@@ -82,6 +82,12 @@ final readonly class DefaultEmailManager implements EmailManager
 			return;
 		}
 
+		// A link lives in the inbox longer than the configuration: nothing is sent under a section or a category
+		// that no longer exists, so there is nothing to change either.
+		if (!$this->sections->has($value->section) || !$this->sections->getSection($value->section)->hasCategory($value->category)) {
+			return;
+		}
+
 		if ($value instanceof DecodedUnsubscribeValue) {
 			$this->unsubscribe([$value->email], $value->section, $value->category);
 		} else {
@@ -94,6 +100,11 @@ final readonly class DefaultEmailManager implements EmailManager
 		$category = $this->sections->getCategory($section, $category);
 
 		$this->subscriptionModel->resubscribe($email, $category);
+
+		// A single category stays unsubscribed as long as the whole section is; nobody has returned then.
+		if (!$this->subscriptionModel->isSubscribed($email, $category)) {
+			return;
+		}
 
 		$this->dispatcher?->dispatch(new EmailResubscribedEvent($email, $category->section));
 	}
@@ -124,9 +135,19 @@ final readonly class DefaultEmailManager implements EmailManager
 	 */
 	public function emailOpened(array|string $emails, string $section): void
 	{
-		$this->dispatcher?->dispatch(
-			new EmailOpenedEvent(is_string($emails) ? [$emails] : $emails, $this->sections->getSection($section)),
-		);
+		$section = $this->sections->getSection($section);
+
+		$this->softBounceModel->resetBounce($emails);
+
+		$this->dispatcher?->dispatch(new EmailOpenedEvent(is_string($emails) ? [$emails] : $emails, $section));
+	}
+
+	/**
+	 * @param string[]|string $emails
+	 */
+	public function emailDelivered(array|string $emails): void
+	{
+		$this->softBounceModel->resetBounce($emails);
 	}
 
 	/**
@@ -141,6 +162,10 @@ final readonly class DefaultEmailManager implements EmailManager
 		}
 
 		$section = $this->sections->getSection($section);
+
+		if (!$section->isUnsubscribable()) {
+			return;
+		}
 
 		$this->subscriptionModel->unsubscribe(
 			$emails,

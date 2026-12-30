@@ -7,6 +7,7 @@ use WebChemistry\Emails\Adapter\InMemoryAdapter;
 use WebChemistry\Emails\Bridge\Symfony\DataCollector\EmailsDataCollector;
 use WebChemistry\Emails\Bridge\Symfony\ProfilerMailerAdapter;
 use WebChemistry\Emails\EmailAccount;
+use WebChemistry\Emails\EmailAttachment;
 use WebChemistry\Emails\HtmlMessage;
 use WebChemistry\Emails\Mailer;
 use WebChemistry\Emails\OperationType;
@@ -111,6 +112,23 @@ final class EmailsDataCollectorTest extends TestCase
 		$this->assertSame(0, $collector->getSentCount());
 		$this->assertSame([], $collector->getSentEmails());
 		$this->assertSame([], $collector->getOperations());
+	}
+
+	public function testDescribesReplyToAndAttachments(): void
+	{
+		$collector = new EmailsDataCollector();
+		$message = (new HtmlMessage('<p>Hello</p>', 'Subject', new EmailAccount('sender@example.com')))
+			->withReplyTo(new EmailAccount('reply@example.com', 'Reply'))
+			->withAttachment(new EmailAttachment('notes.txt', 'attachment-bytes', 'text/plain'));
+
+		(new ProfilerMailerAdapter(new InMemoryAdapter(), $collector))->send([$this->firstEmailAccount], $message);
+		$collector->lateCollect();
+
+		[$sent] = $collector->getSentEmails();
+
+		$this->assertSame('Reply <reply@example.com>', $sent['reply_to']);
+		$this->assertSame(['notes.txt (text/plain, 16 B)'], $sent['attachments']);
+		$this->assertStringNotContainsString('attachment-bytes', serialize($collector));
 	}
 
 }

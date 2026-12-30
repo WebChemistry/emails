@@ -19,6 +19,7 @@ final readonly class FileAdapter implements MailerAdapter
 
 	private const int MaxLoggedRecipients = 10;
 	private const int MaxLoggedTextLength = 500;
+	private const int MaxAttachmentFileNameLength = 100;
 
 	public function __construct(
 		private string $directory,
@@ -77,7 +78,7 @@ final readonly class FileAdapter implements MailerAdapter
 
 		$values = [
 			'type' => $type,
-			'recipients' => array_map(fn (EmailAccount $acc) => $this->processAccount($acc), $recipients),
+			'recipients' => array_map(fn (EmailAccount $acc) => $this->processAccount($acc), array_values($recipients)),
 			'message' => [
 				'sender' => ($sender = $message->getSender()) ? $sender->toString() : null,
 				'subject' => $message->getSubject(),
@@ -261,13 +262,14 @@ final readonly class FileAdapter implements MailerAdapter
 	}
 
 	/**
-	 * The attachment's name without directories, reduced to characters every file system takes.
+	 * The attachment's name without directories, reduced to characters every file system takes. A long name keeps
+	 * its end, where the extension is, so that it fits into a file name together with the prefix of the capture.
 	 */
 	private function toSafeFileName(string $fileName): string
 	{
 		$safeFileName = preg_replace('/[^A-Za-z0-9._-]+/', '-', basename($fileName));
 
-		return $safeFileName !== null && $safeFileName !== '' ? $safeFileName : 'attachment';
+		return $safeFileName !== null && $safeFileName !== '' ? substr($safeFileName, -self::MaxAttachmentFileNameLength) : 'attachment';
 	}
 
 }

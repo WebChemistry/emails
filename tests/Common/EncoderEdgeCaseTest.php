@@ -29,7 +29,7 @@ final class EncoderEdgeCaseTest extends TestCase
 	{
 		$token = $this->encoder->encode($this->firstEmail);
 		$parts = explode('.', $token);
-		$parts[0] = 'v2';
+		$parts[0] = 'v3';
 
 		$this->assertNull($this->encoder->decode(implode('.', $parts)));
 	}
@@ -139,8 +139,7 @@ final class EncoderEdgeCaseTest extends TestCase
 	#[DataProvider('provideEncodeTypes')]
 	public function testTokenWithExplicitEmptyTrailingSegmentStillDecodes(EncodeType $type): void
 	{
-		// Tokens issued before trimming worked for salted and encrypted types carry an empty segment per
-		// trailing null; they decode to the same values as before, with the null in place.
+		// An empty segment stands for a null between other values.
 		$encoder = new Encoder(str_repeat('k', 32), $type);
 		$token = $encoder->encode($this->firstEmail, 'section', null, 'x');
 
@@ -162,6 +161,66 @@ final class EncoderEdgeCaseTest extends TestCase
 		$token = $this->encoder->encode($this->firstEmail, null, 'x');
 
 		$this->assertSame([$this->firstEmail, null, 'x'], $this->encoder->decode($token));
+	}
+
+	public function testTokenOfAnotherTypeIsRejected(): void
+	{
+		$salted = $this->encoder->withType(EncodeType::Salt);
+
+		$this->assertNull($salted->decode($this->encoder->encode($this->firstEmail)));
+		$this->assertNull($this->encoder->decode($salted->encode($this->firstEmail)));
+	}
+
+	#[DataProvider('provideEncodeTypes')]
+	public function testTokenForAnotherPurposeIsRejected(EncodeType $type): void
+	{
+		$encoder = new Encoder(str_repeat('k', 32), $type);
+		$token = $encoder->withPurpose('unsubscribe')->encode($this->firstEmail);
+
+		$this->assertSame([$this->firstEmail], $encoder->withPurpose('unsubscribe')->decode($token));
+		$this->assertNull($encoder->withPurpose('resubscribe')->decode($token));
+		$this->assertNull($encoder->decode($token));
+	}
+
+	public function testPurposeSurvivesChangeOfType(): void
+	{
+		$encoder = $this->encoder->withPurpose('unsubscribe')->withType(EncodeType::Salt);
+
+		$this->assertNull($this->encoder->withType(EncodeType::Salt)->decode($encoder->encode($this->firstEmail)));
+	}
+
+	public function testPurposeWithDotThrows(): void
+	{
+		$this->expectException(LogicException::class);
+
+		$this->encoder->withPurpose('un.subscribe');
+	}
+
+	public function testValuesCannotBeSplitDifferently(): void
+	{
+		$token = $this->encoder->encode('victim@example.com.section');
+		$signature = substr(explode('.', $token)[2], 0, 64);
+		$forged = sprintf('v2.b.%s%s.%s', $signature, $this->encodeSegment('victim@example.com'), $this->encodeSegment('section'));
+
+		$this->assertNull($this->encoder->decode($forged));
+	}
+
+	public function testLegacyTokenIsAcceptedUnlessRefused(): void
+	{
+		$token = sprintf(
+			'v1.b.%s%s.%s',
+			hash_hmac('sha256', sprintf('b.%s.section', $this->firstEmail), 'secret'),
+			$this->encodeSegment($this->firstEmail),
+			$this->encodeSegment('section'),
+		);
+
+		$this->assertSame([$this->firstEmail, 'section'], $this->encoder->decode($token));
+		$this->assertNull($this->encoder->decode($token, acceptLegacy: false));
+	}
+
+	private function encodeSegment(string $value): string
+	{
+		return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
 	}
 
 }

@@ -8,6 +8,7 @@ use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Tests\DatabaseEnvironment;
 use Tests\TestCase;
+use UnexpectedValueException;
 use WebChemistry\Emails\Validator\NinjaMailerTesterValidator;
 
 final class NinjaMailerTesterValidatorTest extends TestCase
@@ -73,6 +74,27 @@ final class NinjaMailerTesterValidatorTest extends TestCase
 		$validator = new NinjaMailerTesterValidator('SECRET', $httpClient, retryDelayMs: 10);
 
 		$this->expectException(ServerException::class);
+
+		$validator->validate('john.doe@example.com');
+	}
+
+	public function testEncodesTheAddress(): void
+	{
+		$response = MockResponse::fromFile(__DIR__ . '/http/ok.json');
+
+		(new NinjaMailerTesterValidator('S&CRET', new MockHttpClient($response)))->validate('john+news@example.com');
+
+		parse_str((string) parse_url($response->getRequestUrl(), PHP_URL_QUERY), $query);
+
+		$this->assertSame(['email' => 'john+news@example.com', 'key' => 'S&CRET'], $query);
+	}
+
+	public function testResponseWithoutMessageThrows(): void
+	{
+		$validator = new NinjaMailerTesterValidator('SECRET', new MockHttpClient(new MockResponse('{"code":"ok"}')));
+
+		$this->expectException(UnexpectedValueException::class);
+		$this->expectExceptionMessage('The mail tester response contains no message.');
 
 		$validator->validate('john.doe@example.com');
 	}

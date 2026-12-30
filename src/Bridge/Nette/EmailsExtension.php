@@ -40,10 +40,11 @@ final class EmailsExtension extends CompilerExtension
 				'name' => Expect::string()->required(),
 				'categories' => Expect::arrayOf(Expect::string())->default([]),
 				'unsubscribable' => Expect::bool(true),
+				'unsubscribeAllCategories' => Expect::bool(true),
 				'configs' => Expect::arrayOf(Expect::type(Statement::class)),
 			])->castTo('array')),
 			'subscription' => Expect::structure([
-				'destination' => Expect::string()->required(),
+				'destination' => Expect::string(),
 				'arguments' => Expect::array()->default([]),
 			])->castTo('array'),
 		])->castTo('array');
@@ -80,6 +81,7 @@ final class EmailsExtension extends CompilerExtension
 				$section['name'],
 				$section['categories'],
 				$section['unsubscribable'],
+				$section['unsubscribeAllCategories'],
 				'configs' => $section['configs'],
 			])]);
 		}

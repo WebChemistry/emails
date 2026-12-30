@@ -29,6 +29,8 @@ final class EmailAttachmentTest extends TestCase
 		yield 'backslash' => ['report\\.pdf'];
 		yield 'line break' => ["report.pdf\r\nContent-Type: text/html"];
 		yield 'null byte' => ["report\0.pdf"];
+		yield 'invalid utf-8' => ["faktura \xE8.pdf"];
+		yield 'too long' => [str_repeat('a', 252) . '.pdf'];
 	}
 
 	#[DataProvider('provideInvalidFileNames')]

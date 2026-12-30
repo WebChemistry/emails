@@ -4,6 +4,7 @@ namespace WebChemistry\Emails\Mailer;
 
 use WebChemistry\Emails\EmailAccountRegistry;
 use WebChemistry\Emails\EmailManager;
+use WebChemistry\Emails\Exception\PartialDeliveryException;
 use WebChemistry\Emails\Link\SubscribeLinkGenerator;
 use WebChemistry\Emails\Mailer;
 use WebChemistry\Emails\MailerAdapter;
@@ -47,7 +48,21 @@ final readonly class ManagedMailer implements Mailer
 			$options[self::UnsubscribeGeneratorOption] = fn (string $email) => $this->subscribeLinkGenerator->unsubscribe($email, $section, $category);
 		}
 
-		$this->adapter->send($registry->getAccounts(), $message, $options);
+		try {
+			// Removed recipients leave gaps in the keys, which would turn the list into an object in JSON.
+			$this->adapter->send(array_values($registry->getAccounts()), $message, $options);
+		} catch (PartialDeliveryException $exception) {
+			foreach (array_keys($exception->failures) as $email) {
+				$registry->remove($email);
+			}
+
+			// The rest did get the message, so it counts for them like any other.
+			if (!$registry->isEmpty()) {
+				$this->manager->afterEmailSent($registry, $section, $category);
+			}
+
+			throw $exception;
+		}
 
 		$this->manager->afterEmailSent($registry, $section, $category);
 	}

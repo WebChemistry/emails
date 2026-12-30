@@ -2,6 +2,7 @@
 
 namespace WebChemistry\Emails\Bridge\Symfony;
 
+use LogicException;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -21,6 +22,8 @@ use WebChemistry\Emails\Connection\ConnectionAccessor;
 use WebChemistry\Emails\Connection\DefaultConnectionAccessor;
 use WebChemistry\Emails\DefaultEmailManager;
 use WebChemistry\Emails\EmailManager;
+use WebChemistry\Emails\Link\BaseUrlSubscribeLinkGenerator;
+use WebChemistry\Emails\Link\SubscribeLinkGenerator;
 use WebChemistry\Emails\Mailer;
 use WebChemistry\Emails\Mailer\ManagedMailer;
 use WebChemistry\Emails\MailerAdapter;
@@ -31,6 +34,7 @@ use WebChemistry\Emails\Section\SectionBlueprint;
 use WebChemistry\Emails\Section\Sections;
 use WebChemistry\Emails\Validator\CompoundEmailValidator;
 use WebChemistry\Emails\Validator\EmailValidator;
+use WebChemistry\Emails\Validator\PatternEmailValidator;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
 
 final class EmailsBundle extends AbstractBundle
@@ -64,6 +68,15 @@ final class EmailsBundle extends AbstractBundle
 					->end()
 				->end()
 				->scalarNode('connection')->defaultNull()->end()
+				->arrayNode('subscription')
+					->addDefaultsIfNotSet()
+					->children()
+						->scalarNode('base_url')
+							->info('The page unsubscribe and resubscribe links lead to. Without it no List-Unsubscribe header is sent, unless the application registers its own SubscribeLinkGenerator.')
+							->defaultNull()
+						->end()
+					->end()
+				->end()
 				->arrayNode('adapter')
 					->addDefaultsIfNotSet()
 					->children()
@@ -92,6 +105,10 @@ final class EmailsBundle extends AbstractBundle
 								->defaultValue([])
 							->end()
 							->booleanNode('unsubscribable')->defaultTrue()->end()
+							->booleanNode('unsubscribe_all_categories')
+								->info('Whether a link from a message of one category unsubscribes from the whole section.')
+								->defaultTrue()
+							->end()
 							->arrayNode('configs')
 								->arrayPrototype()
 									->children()
@@ -163,6 +180,20 @@ final class EmailsBundle extends AbstractBundle
 			$services->alias(ConfirmationManager::class, DefaultConfirmationManager::class);
 		}
 
+		if ($config['subscription']['base_url'] !== null) {
+			if (($config['encoder']['secret'] ?? null) === null) {
+				throw new LogicException('emails.encoder.secret is required for emails.subscription.base_url, the links are signed with it.');
+			}
+
+			$services->set(BaseUrlSubscribeLinkGenerator::class)
+				->args([
+					'$baseUrl' => $config['subscription']['base_url'],
+				])
+				->autowire();
+
+			$services->alias(SubscribeLinkGenerator::class, BaseUrlSubscribeLinkGenerator::class);
+		}
+
 		$services->set(GenerateSecretCommand::class)
 			->tag('console.command');
 
@@ -213,6 +244,12 @@ final class EmailsBundle extends AbstractBundle
 
 	private function registerValidator(ContainerConfigurator $container): void
 	{
+		// Goes first, so the validators of the application get only what looks like an address, and an application
+		// without any still does not accept everything.
+		$container->services()
+			->set(PatternEmailValidator::class)
+			->tag('emails.email_validator', ['priority' => 1000]);
+
 		$container->services()
 			->set(CompoundEmailValidator::class)
 			->args([
@@ -234,7 +271,7 @@ final class EmailsBundle extends AbstractBundle
 	}
 
 	/**
-	 * @param array<non-empty-string, array{categories: list<string>, unsubscribable: bool, configs: list<array{class: class-string, arguments: list<string>}>}> $sections
+	 * @param array<non-empty-string, array{categories: list<string>, unsubscribable: bool, unsubscribe_all_categories: bool, configs: list<array{class: class-string, arguments: list<string>}>}> $sections
 	 */
 	private function registerSections(array $sections, ContainerBuilder $builder): void
 	{
@@ -251,6 +288,7 @@ final class EmailsBundle extends AbstractBundle
 				'$name' => $name,
 				'$categories' => $section['categories'],
 				'$unsubscribable' => $section['unsubscribable'],
+				'$unsubscribeAllCategories' => $section['unsubscribe_all_categories'],
 				'$configs' => $configs,
 			]);
 

@@ -4,7 +4,12 @@
 	"license": "MIT",
 	"require": {
 		"php": ">=8.3",
-		"nette/utils": "^3.0 || ^4.0"
+		"ext-mbstring": "*",
+		"ext-openssl": "*",
+		"doctrine/dbal": "^3.6 || ^4.0",
+		"doctrine/persistence": "^3.1 || ^4.0",
+		"nette/utils": "^3.0 || ^4.0",
+		"psr/event-dispatcher": "^1.0"
 	},
 	"autoload": {
 		"psr-4": {
@@ -25,9 +30,8 @@
 		"symfony/http-client": "^7.2",
 		"mailgun/mailgun-php": "^4.3",
 		"nyholm/psr7": "^1.8",
-		"aws/aws-sdk-php": "^3.338",
+		"aws/aws-sdk-php": "^3.342.20",
 		"doctrine/orm": "^3.3",
-		"doctrine/dbal": "^3.6",
 		"phpunit/phpunit": "^11.5",
 		"webchemistry/disposable-emails": "^1.0",
 		"guzzlehttp/psr7": "^2.7",
@@ -38,10 +42,22 @@
 		"nette/application": "^3.2",
 		"symfony/http-kernel": "^7.2",
 		"symfony/config": "^7.2",
-		"symfony/dependency-injection": "^7.2"
+		"symfony/dependency-injection": "^7.2",
+		"symfony/var-exporter": "^7.2"
+	},
+	"conflict": {
+		"aws/aws-sdk-php": "<3.342.20"
 	},
 	"suggest": {
-		"symfony/web-profiler-bundle": "To display sent emails in the Symfony profiler (dev only)"
+		"aws/aws-sdk-php": "To send emails through Amazon SES",
+		"doctrine/orm": "To map the tables with the entity traits",
+		"mailgun/mailgun-php": "To send emails through Mailgun",
+		"symfony/clock": "To use the token entity trait",
+		"symfony/console": "To generate a secret with the email:generate-secret command",
+		"symfony/event-dispatcher": "To use the inactivity and last sent plugins",
+		"symfony/http-client": "To use Elastic Email, MailerLite and the Ninja mail tester",
+		"symfony/web-profiler-bundle": "To display sent emails in the Symfony profiler (dev only)",
+		"webchemistry/disposable-emails": "To reject disposable email addresses"
 	},
 	"config": {
 		"allow-plugins": {

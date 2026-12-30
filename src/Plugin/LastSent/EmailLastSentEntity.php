@@ -20,7 +20,7 @@ trait EmailLastSentEntity // @phpstan-ignore trait.unused
 	#[Column(type: 'string', length: Section::MaxLength)]
 	private string $section;
 
-	#[Column(type: 'datetime_immutable')]
+	#[Column(name: 'sent_at', type: 'datetime_immutable')]
 	private DateTimeImmutable $sentAt;
 
 	public function __construct(string $email)

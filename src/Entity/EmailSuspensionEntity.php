@@ -20,7 +20,7 @@ trait EmailSuspensionEntity // @phpstan-ignore trait.unused
 	#[Column(type: 'string', length: 14, enumType: SuspensionType::class)]
 	private SuspensionType $type;
 
-	#[Column(type: 'datetime_immutable')]
+	#[Column(name: 'created_at', type: 'datetime_immutable')]
 	private DateTimeImmutable $createdAt;
 
 	public function __construct(string $email, SuspensionType $type)

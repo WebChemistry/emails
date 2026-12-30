@@ -18,8 +18,16 @@ final class BaseUrlSubscribeLinkGeneratorTest extends TestCase
 
 	use SectionEnvironment;
 
-	private const HashToExpect = 'v1.b.0b9df7821514fafc2dd3ec85b912c30fcd2599ad3bb13155496a19a303ee2194dGVzdEBleGFtcGxlLmNvbQ.bm90aWZpY2F0aW9ucw';
-	private const CategoryHashToExpect = 'v1.b.ab50c6a053366d0431424f4149408565be4d6cac7f381a3cdfde3173eef761dbdGVzdEBleGFtcGxlLmNvbQ.bm90aWZpY2F0aW9ucw.YXJ0aWNsZQ';
+	private const UnsubscribeHash = 'v2.b.5596c5b409f6e5b5f8cfa56384690dbec4e357fcb533ee0f228970a8681242cfdGVzdEBleGFtcGxlLmNvbQ.bm90aWZpY2F0aW9ucw';
+	private const CategoryUnsubscribeHash = 'v2.b.696b0737b9647a40621e340eaa38428f46516944eaf2e607679a856ff84080e1dGVzdEBleGFtcGxlLmNvbQ.bm90aWZpY2F0aW9ucw.YXJ0aWNsZQ';
+	private const ResubscribeHash = 'v2.b.5b6fac58fc87166ce1fbf869c0080cca1ed9024ec24fa80abe9b19e6ed012df3dGVzdEBleGFtcGxlLmNvbQ.bm90aWZpY2F0aW9ucw';
+	private const CategoryResubscribeHash = 'v2.b.2511a8f8dbea1c097047b973dc4eb23298f2432cfccb86f25c0e72dd48ad71a7dGVzdEBleGFtcGxlLmNvbQ.bm90aWZpY2F0aW9ucw.YXJ0aWNsZQ';
+
+	/** Links taken from the version before v2, signed with this secret and the default type. */
+	private const LegacySecret = 'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk';
+	private const LegacyUnsubscribeLink = 'http://example.com?u=v1.s.3f0792d5f6e953bdff6dc1afccc4b9d609cf1bda11ec0fe3623b01cc8826c0d7dGVzdEBleGFtcGxlLmNvbQ.bm90aWZpY2F0aW9ucw.Y2ZjM2QxNjljYTRhOTM1NmQ0NjU';
+	private const LegacyCategoryUnsubscribeLink = 'http://example.com?u=v1.s.024a0d493809264502dfef4a606a7e93b38b03142a82277b4e944529743ad557dGVzdEBleGFtcGxlLmNvbQ.bm90aWZpY2F0aW9ucw.YXJ0aWNsZQ.NzVjNGQxN2VjNjYzYzJlMGFjNDk';
+	private const LegacyResubscribeLink = 'http://example.com?r=v1.s.00a41fffe87f75fb9c9b5b60dc3c042ecd066ff3c1da1269a50f3845dae975f6dGVzdEBleGFtcGxlLmNvbQ.bm90aWZpY2F0aW9ucw.MTljNzQzNjU1YWJiZTM5YjVkZDI';
 
 	private BaseUrlSubscribeLinkGenerator $linkGenerator;
 
@@ -32,11 +40,11 @@ final class BaseUrlSubscribeLinkGeneratorTest extends TestCase
 	}
 
 	#[TestWith(['http://example.com/unsubscribe', 'http://example.com/unsubscribe?'])]
-	#[TestWith(['http://example.com/unsubscribe', 'http://example.com/unsubscribe?', 'article', self::CategoryHashToExpect])]
+	#[TestWith(['http://example.com/unsubscribe', 'http://example.com/unsubscribe?', 'article', self::CategoryUnsubscribeHash])]
 	#[TestWith(['http://example.com/unsubscribe?', 'http://example.com/unsubscribe?'])]
 	#[TestWith(['http://example.com/unsubscribe?id=12', 'http://example.com/unsubscribe?id=12&'])]
 	#[TestWith(['http://example.com/unsubscribe?id=12&', 'http://example.com/unsubscribe?id=12&'])]
-	public function testUnsubscribe(string $baseUrl, string $expectedBaseUrl, string $category = SectionCategory::Global,string $hashToExpect = self::HashToExpect): void
+	public function testUnsubscribe(string $baseUrl, string $expectedBaseUrl, string $category = SectionCategory::Global,string $hashToExpect = self::UnsubscribeHash): void
 	{
 		$linkGenerator = $this->create($baseUrl);
 
@@ -48,11 +56,11 @@ final class BaseUrlSubscribeLinkGeneratorTest extends TestCase
 	}
 
 	#[TestWith(['http://example.com/resubscribe', 'http://example.com/resubscribe?'])]
-	#[TestWith(['http://example.com/resubscribe', 'http://example.com/resubscribe?', 'article', self::CategoryHashToExpect])]
+	#[TestWith(['http://example.com/resubscribe', 'http://example.com/resubscribe?', 'article', self::CategoryResubscribeHash])]
 	#[TestWith(['http://example.com/resubscribe?', 'http://example.com/resubscribe?'])]
 	#[TestWith(['http://example.com/resubscribe?id=12', 'http://example.com/resubscribe?id=12&'])]
 	#[TestWith(['http://example.com/resubscribe?id=12&', 'http://example.com/resubscribe?id=12&'])]
-	public function testResubscribe(string $baseUrl, string $expectedBaseUrl, string $category = SectionCategory::Global, string $hashToExpect = self::HashToExpect): void
+	public function testResubscribe(string $baseUrl, string $expectedBaseUrl, string $category = SectionCategory::Global, string $hashToExpect = self::ResubscribeHash): void
 	{
 		$linkGenerator = $this->create($baseUrl);
 
@@ -106,6 +114,39 @@ final class BaseUrlSubscribeLinkGeneratorTest extends TestCase
 	public function testResubscribeNotUnsubscribable(): void
 	{
 		$this->assertNull($this->linkGenerator->resubscribe($this->firstEmail, Section::Essential));
+	}
+
+	public function testUnsubscribeLinkDoesNotResubscribeAndViceVersa(): void
+	{
+		$unsubscribeLink = $this->linkGenerator->unsubscribe($this->firstEmail, 'notifications');
+		$resubscribeLink = $this->linkGenerator->resubscribe($this->firstEmail, 'notifications');
+
+		$this->assertNotNull($unsubscribeLink);
+		$this->assertNotNull($resubscribeLink);
+		$this->assertNull($this->linkGenerator->load(str_replace('?u=', '?r=', $unsubscribeLink)));
+		$this->assertNull($this->linkGenerator->load(str_replace('?r=', '?u=', $resubscribeLink)));
+	}
+
+	#[TestWith([self::LegacyUnsubscribeLink, SectionCategory::Global])]
+	#[TestWith([self::LegacyCategoryUnsubscribeLink, 'article'])]
+	public function testUnsubscribeLinkIssuedBeforeV2StillWorks(string $link, string $category): void
+	{
+		$this->encoder = new Encoder(self::LegacySecret);
+
+		$this->assertEquals(
+			new DecodedUnsubscribeValue($this->firstEmail, 'notifications', $category),
+			$this->create('http://example.com')->load($link),
+		);
+	}
+
+	public function testResubscribeLinkIssuedBeforeV2IsRefused(): void
+	{
+		$this->encoder = new Encoder(self::LegacySecret);
+		$linkGenerator = $this->create('http://example.com');
+
+		$this->assertNull($linkGenerator->load(self::LegacyResubscribeLink));
+		// An old unsubscribe link must not turn into a resubscribe one either.
+		$this->assertNull($linkGenerator->load(str_replace('?u=', '?r=', self::LegacyUnsubscribeLink)));
 	}
 
 }

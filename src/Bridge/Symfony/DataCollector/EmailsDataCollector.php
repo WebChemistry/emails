@@ -8,6 +8,7 @@ use Symfony\Component\HttpKernel\DataCollector\DataCollector;
 use Symfony\Component\HttpKernel\DataCollector\LateDataCollectorInterface;
 use Throwable;
 use WebChemistry\Emails\EmailAccount;
+use WebChemistry\Emails\EmailAttachment;
 use WebChemistry\Emails\HtmlMessage;
 use WebChemistry\Emails\Mailer;
 use WebChemistry\Emails\Message;
@@ -19,7 +20,7 @@ final class EmailsDataCollector extends DataCollector implements LateDataCollect
 	public const Name = 'webchemistry_emails';
 
 	/**
-	 * @var list<array{recipients: list<string>, subject: string|null, sender: string|null, section: string|null, category: string|null, body: string|null}>
+	 * @var list<array{recipients: list<string>, subject: string|null, sender: string|null, reply_to: string|null, section: string|null, category: string|null, body: string|null, attachments: list<string>}>
 	 */
 	private array $sent = [];
 
@@ -49,9 +50,15 @@ final class EmailsDataCollector extends DataCollector implements LateDataCollect
 			),
 			'subject' => $message->getSubject(),
 			'sender' => $message->getSender()?->toString(),
+			'reply_to' => $message instanceof HtmlMessage ? $message->getReplyTo()?->toString() : null,
 			'section' => $options[Mailer::SectionOption] ?? null,
 			'category' => $options[Mailer::CategoryOption] ?? null,
 			'body' => $message instanceof HtmlMessage ? $message->getBody() : null,
+			// Described, not kept: the profile is written to disk and the files may be large.
+			'attachments' => array_map(
+				static fn (EmailAttachment $attachment): string => sprintf('%s (%s, %d B)', $attachment->fileName, $attachment->contentType, strlen($attachment->content)),
+				$message instanceof HtmlMessage ? $message->getAttachments() : [],
+			),
 		];
 	}
 
@@ -89,7 +96,7 @@ final class EmailsDataCollector extends DataCollector implements LateDataCollect
 	}
 
 	/**
-	 * @return list<array{recipients: list<string>, subject: string|null, sender: string|null, section: string|null, category: string|null, body: string|null}>
+	 * @return list<array{recipients: list<string>, subject: string|null, sender: string|null, reply_to: string|null, section: string|null, category: string|null, body: string|null, attachments: list<string>}>
 	 */
 	public function getSentEmails(): array
 	{

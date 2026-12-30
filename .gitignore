@@ -4,3 +4,12 @@
 ## composer
 composer.lock
 vendor
+
+## phpunit
+.phpunit.result.cache
+
+## local data with real addresses
+/accounts.json
+/emails.csv
+/types/
+/xxxx

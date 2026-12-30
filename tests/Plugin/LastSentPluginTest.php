@@ -3,9 +3,7 @@
 namespace Tests\Plugin;
 
 use DateTimeImmutable;
-use Doctrine\DBAL\Connection;
 use Symfony\Component\Clock\MockClock;
-use Tests\ConnectionInitializer;
 use Tests\EmailManagerEnvironment;
 use Tests\TestCase;
 use WebChemistry\Emails\Plugin\LastSent\LastSentConfig;
@@ -13,7 +11,7 @@ use WebChemistry\Emails\Plugin\LastSent\LastSentPlugin;
 use WebChemistry\Emails\Section\SectionBlueprint;
 use WebChemistry\Emails\StringEmailRegistry;
 
-final class LastSentPluginTest extends TestCase implements ConnectionInitializer
+final class LastSentPluginTest extends TestCase
 {
 
 	use EmailManagerEnvironment;
@@ -21,12 +19,6 @@ final class LastSentPluginTest extends TestCase implements ConnectionInitializer
 	private MockClock $clock;
 
 	private LastSentPlugin $plugin;
-
-	public static function initializeConnection(Connection $connection): void
-	{
-		$connection->executeStatement('DROP TABLE IF EXISTS email_last_sent');
-		$connection->executeStatement('CREATE TABLE email_last_sent (email VARCHAR(255), section VARCHAR(255), sent_at DATETIME, PRIMARY KEY(email, section))');
-	}
 
 	protected function setUp(): void
 	{
@@ -200,6 +192,23 @@ final class LastSentPluginTest extends TestCase implements ConnectionInitializer
 			->from('email_last_sent')
 			->orderBy('sent_at', 'ASC')
 			->executeQuery()->fetchAllAssociative();
+	}
+
+	public function testOnlyRecipientsOfTheMessageAreLookedAt(): void
+	{
+		$this->manager->afterEmailSent(new StringEmailRegistry([$this->firstEmail, $this->secondEmail]), 'notifications');
+		$this->manager->beforeEmailSent($registry = new StringEmailRegistry([$this->secondEmail, $this->thirdEmail]), 'notifications');
+
+		$this->assertSame([$this->thirdEmail], array_values($registry->getEmails()));
+		$this->assertSame([$this->secondEmail], $registry->getRemoved());
+	}
+
+	public function testNobodyLeftToLookAt(): void
+	{
+		$this->manager->hardBounce($this->firstEmail);
+		$this->manager->beforeEmailSent($registry = new StringEmailRegistry([$this->firstEmail]), 'notifications');
+
+		$this->assertTrue($registry->isEmpty());
 	}
 
 }

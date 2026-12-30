@@ -6,7 +6,6 @@ use DateTimeImmutable;
 use Doctrine\ORM\Mapping\Column;
 use Doctrine\ORM\Mapping\Id;
 use WebChemistry\Emails\Section\Section;
-use WebChemistry\Emails\Type\SuspensionType;
 use WebChemistry\Emails\Type\UnsubscribeType;
 
 trait EmailSubscriptionEntity // @phpstan-ignore trait.unused
@@ -26,11 +25,11 @@ trait EmailSubscriptionEntity // @phpstan-ignore trait.unused
 	#[Column(type: 'string', length: Section::MaxLength)]
 	private string $category;
 
-	#[Id]
-	#[Column(type: 'string', length: 10, enumType: SuspensionType::class)]
+	/** Not a part of the key: a recipient is unsubscribed from a category at most once, whatever the reason. */
+	#[Column(type: 'string', length: 10, enumType: UnsubscribeType::class)]
 	private UnsubscribeType $type;
 
-	#[Column(type: 'datetime_immutable')]
+	#[Column(name: 'created_at', type: 'datetime_immutable')]
 	private DateTimeImmutable $createdAt;
 
 	public function __construct(string $email, UnsubscribeType $type)

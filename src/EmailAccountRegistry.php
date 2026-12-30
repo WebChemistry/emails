@@ -5,7 +5,7 @@ namespace WebChemistry\Emails;
 final class EmailAccountRegistry implements EmailRegistry
 {
 
-	/** @var array<string, array-key> */
+	/** @var array<string, list<array-key>>|null Keys of the accounts by their lowercased email. */
 	private ?array $index = null;
 
 	/** @var string[] */
@@ -44,16 +44,19 @@ final class EmailAccountRegistry implements EmailRegistry
 	public function remove(string $email): void
 	{
 		$index = $this->getIndex();
+		$lowercasedEmail = mb_strtolower($email);
 
-		if (isset($index[$email])) {
-			unset($this->accounts[$index[$email]]);
+		foreach ($index[$lowercasedEmail] ?? [] as $key) {
+			$this->removed[] = $this->accounts[$key]->email;
 
-			$this->removed[] = $email;
+			unset($this->accounts[$key]);
 		}
+
+		unset($this->index[$lowercasedEmail]);
 	}
 
 	/**
-	 * @return array<string, array-key>
+	 * @return array<string, list<array-key>>
 	 */
 	private function getIndex(): array
 	{
@@ -61,7 +64,7 @@ final class EmailAccountRegistry implements EmailRegistry
 			$index = [];
 
 			foreach ($this->accounts as $key => $account) {
-				$index[$account->email] = $key;
+				$index[mb_strtolower($account->email)][] = $key;
 			}
 
 			$this->index = $index;

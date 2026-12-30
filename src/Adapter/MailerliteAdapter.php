@@ -3,8 +3,8 @@
 namespace WebChemistry\Emails\Adapter;
 
 use SensitiveParameter;
-use Symfony\Component\HttpClient\Exception\ClientException;
 use Symfony\Component\HttpClient\HttpClient;
+use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 use WebChemistry\Emails\EmailAccount;
@@ -26,9 +26,10 @@ final readonly class MailerliteAdapter extends AbstractAdapter
 	public function __construct(
 		#[SensitiveParameter]
 		private string $secret,
+		?HttpClientInterface $client = null,
 	)
 	{
-		$this->client = HttpClient::create();
+		$this->client = $client ?? HttpClient::create();
 	}
 
 	public function operate(
@@ -49,7 +50,7 @@ final readonly class MailerliteAdapter extends AbstractAdapter
 			try {
 				$this->sendApiRequest('POST', '/api/subscribers', $this->accountToArray($account, $groups))
 					->getContent();
-			} catch (ClientException $exception) {
+			} catch (HttpExceptionInterface $exception) {
 				throw new HttpClientException($exception->getResponse());
 			}
 
@@ -73,7 +74,7 @@ final readonly class MailerliteAdapter extends AbstractAdapter
 				$this->sendApiRequest('POST', '/api/batch', [
 					'requests' => $requests,
 				])->getContent(); // calling getContent() just to throw exception if response is not successful
-			} catch (ClientException $exception) {
+			} catch (HttpExceptionInterface $exception) {
 				throw new HttpClientException($exception->getResponse());
 			}
 		}

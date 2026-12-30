@@ -69,6 +69,12 @@
 						<th>Sender</th>
 						<td>{{ email.sender ?? '(none)' }}</td>
 					</tr>
+					{% if (email.reply_to ?? null) is not null %}
+						<tr>
+							<th>Reply to</th>
+							<td>{{ email.reply_to }}</td>
+						</tr>
+					{% endif %}
 					<tr>
 						<th>Section</th>
 						<td>{{ email.section ?? '(none)' }}</td>
@@ -77,6 +83,12 @@
 						<th>Category</th>
 						<td>{{ email.category ?? '(none)' }}</td>
 					</tr>
+					{% if (email.attachments ?? []) is not empty %}
+						<tr>
+							<th>Attachments</th>
+							<td>{{ email.attachments|join(', ') }}</td>
+						</tr>
+					{% endif %}
 					{% if email.body is not null %}
 						<tr>
 							<th>Body</th>

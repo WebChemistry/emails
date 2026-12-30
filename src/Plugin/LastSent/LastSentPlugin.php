@@ -43,7 +43,7 @@ final class LastSentPlugin implements EventSubscriberInterface, PeriodicCleaner
 		/** @var LastSentConfig|null $config */
 		$config = $event->category->section->configCollection->getOrNull(LastSentConfig::class);
 
-		if (!$config) {
+		if (!$config || $event->registry->isEmpty()) {
 			return;
 		}
 
@@ -52,8 +52,10 @@ final class LastSentPlugin implements EventSubscriberInterface, PeriodicCleaner
 		$results = $connection->createQueryBuilder()
 			->select('email')
 			->from('email_last_sent')
-			->where('sent_at > :date')
+			->where('email IN(:emails)')
+			->andWhere('sent_at > :date')
 			->andWhere('section = :section')
+			->setParameter('emails', $event->registry->getEmails(), ArrayParameterType::STRING)
 			->setParameter('date', $config->getMinimum($this->clock)->format('Y-m-d H:i:s'))
 			->setParameter('section', $event->category->section->name)
 			->executeQuery();

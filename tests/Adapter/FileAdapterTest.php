@@ -199,4 +199,24 @@ final class FileAdapterTest extends TestCase
 		return [basename($jsonFiles[0], '.json'), json_decode($json, true, flags: JSON_THROW_ON_ERROR)];
 	}
 
+	public function testShortensLongAttachmentNameAndKeepsItsExtension(): void
+	{
+		$directory = $this->createTemporaryDirectory();
+		$adapter = new FileAdapter($directory);
+		$fileName = str_repeat('a', 251) . '.pdf';
+		$message = (new HtmlMessage('<p>Content</p>', 'Subject', new EmailAccount('sender@example.com')))
+			->withAttachment(new EmailAttachment($fileName, 'bytes', 'application/pdf'));
+
+		$adapter->send([$this->firstEmailAccount], $message);
+
+		[$capturePrefix, $values] = $this->readOnlySendCapture($directory);
+
+		/** @var array{message: array{attachments: list<array{file: string, name: string}>}} $values */
+		$attachment = $values['message']['attachments'][0];
+
+		$this->assertSame($fileName, $attachment['name']);
+		$this->assertSame(sprintf('%s.0-%s.pdf', $capturePrefix, str_repeat('a', 96)), $attachment['file']);
+		$this->assertFileExists(sprintf('%s/%s', $directory, $attachment['file']));
+	}
+
 }

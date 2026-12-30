@@ -5,18 +5,34 @@ namespace WebChemistry\Emails\Common;
 use LogicException;
 use SensitiveParameter;
 
+/**
+ * Turns values into a signed token and back. The signature covers the type, the purpose and the encoded
+ * segments exactly as they travel, so a token cannot be cut into different values or used for another purpose.
+ */
 final class Encoder
 {
 
-	private const Version = 'v1';
+	private const Version = 'v2';
+	/** Signed the plain values joined by dots, which any value containing a dot makes ambiguous. */
+	private const LegacyVersion = 'v1';
 	private const RequiredParts = 3;
+	private const SignatureLength = 64;
+	private const Cipher = 'aes-256-cbc';
 
+	/**
+	 * @param string $purpose What the tokens are for; a token issued for one purpose does not decode for another.
+	 */
 	public function __construct(
 		#[SensitiveParameter]
 		private string $secret,
 		private EncodeType $type = EncodeType::Salt,
+		private string $purpose = '',
 	)
 	{
+		// The purpose is joined with the segments by dots when signing, so it must not contain one.
+		if (preg_match('/^[a-z0-9_-]*$/D', $purpose) !== 1) {
+			throw new LogicException('Purpose may contain only lowercase letters, digits, dashes and underscores.');
+		}
 	}
 
 	public static function fromBase64(#[SensitiveParameter] string $secret, EncodeType $type = EncodeType::Salt): self
@@ -32,7 +48,12 @@ final class Encoder
 
 	public function withType(EncodeType $type): self
 	{
-		return new self($this->secret, $type);
+		return new self($this->secret, $type, $this->purpose);
+	}
+
+	public function withPurpose(string $purpose): self
+	{
+		return new self($this->secret, $this->type, $purpose);
 	}
 
 	/**
@@ -46,42 +67,32 @@ final class Encoder
 			array_pop($arguments);
 		}
 
-		$iv = '';
+		$iv = $this->type === EncodeType::Encrypted ? openssl_random_pseudo_bytes($this->getIvLength()) : '';
+		$segments = [];
+
+		foreach ([$value, ...array_values($arguments)] as $argument) {
+			$segments[] = $this->encodeValue($argument, $iv);
+		}
 
 		if ($this->type === EncodeType::Salt) {
-			$arguments[] = bin2hex(random_bytes(10));
+			$segments[] = $this->encodeValue(bin2hex(random_bytes(10)), '');
 		} else if ($this->type === EncodeType::Encrypted) {
-			/** @var int|false $length */
-			$length = openssl_cipher_iv_length('aes-256-cbc');
-
-			if ($length === false) {
-				throw new LogicException('Invalid cipher.');
-			}
-
-			$arguments['iv'] = $iv = openssl_random_pseudo_bytes($length);
+			$segments[] = $this->encodeValue($iv, '');
 		}
 
-		$values = [
-			self::Version,
-			$this->type->value,
-			$this->hash($this->type->value, $value, ...$arguments) . $this->encodeValue($value, $iv),
-		];
-
-		foreach ($arguments as $key => $argument) {
-			if ($key !== 'iv') {
-				$values[] = $this->encodeValue($argument, $iv);
-			} else {
-				$values[] = $this->encodeValue($argument, '');
-			}
-		}
-
-		return implode('.', $values);
+		return sprintf('%s.%s.%s%s', self::Version, $this->type->value, $this->sign($segments), implode('.', $segments));
 	}
 
 	/**
+	 * The values the token was issued with, or null when it is malformed, tampered with, signed with a different
+	 * secret or issued for a different type or purpose.
+	 *
+	 * @param bool $acceptLegacy Whether to accept tokens issued before v2. Those carry no purpose and their
+	 * signature does not fix where one value ends and the next one starts, so refuse them wherever a forged
+	 * token would do harm.
 	 * @return non-empty-list<string|null>|null
 	 */
-	public function decode(string $hash): ?array
+	public function decode(string $hash, bool $acceptLegacy = true): ?array
 	{
 		$parts = explode('.', $hash);
 
@@ -89,62 +100,76 @@ final class Encoder
 			return null;
 		}
 
-		[$version, $type, $hash] = $parts;
+		$isLegacy = $parts[0] === self::LegacyVersion;
 
-		if ($version !== self::Version) {
+		if ($parts[0] !== self::Version && !($isLegacy && $acceptLegacy)) {
 			return null;
 		}
 
-		$type = EncodeType::tryFrom($type);
-
-		if ($type === null) {
+		// The type comes from the encoder, never from the token: otherwise a plain unsubscribe token would pass
+		// where only an encrypted confirmation code may.
+		if ($parts[1] !== $this->type->value) {
 			return null;
 		}
 
-		$arguments = array_slice($parts, self::RequiredParts);
+		$signature = substr($parts[2], 0, self::SignatureLength);
+		$segments = [substr($parts[2], self::SignatureLength), ...array_slice($parts, self::RequiredParts)];
+
+		if (!$isLegacy && !hash_equals($this->sign($segments), $signature)) {
+			return null;
+		}
+
+		$values = $this->decodeSegments($segments);
+
+		if ($values === null) {
+			return null;
+		}
+
+		if ($isLegacy && !hash_equals($this->signLegacy($values), $signature)) {
+			return null;
+		}
+
+		// The salt or the iv.
+		if ($this->type !== EncodeType::Basic) {
+			array_pop($values);
+		}
+
+		return $values === [] ? null : $values;
+	}
+
+	/**
+	 * @param non-empty-list<string> $segments
+	 * @return non-empty-list<string|null>|null
+	 */
+	private function decodeSegments(array $segments): ?array
+	{
 		$iv = '';
 
-		if ($type === EncodeType::Encrypted) {
-			$iv = array_pop($arguments);
-
-			if (!is_string($iv)) {
+		if ($this->type === EncodeType::Encrypted) {
+			if (count($segments) < 2) {
 				return null;
 			}
 
-			$iv = $this->decodeValue($iv, '');
+			$iv = $this->decodeValue(array_pop($segments), '');
 
 			// A corrupted iv segment is bad input like any other; openssl would only warn and truncate it.
-			if ($iv === null || strlen($iv) !== openssl_cipher_iv_length('aes-256-cbc')) {
+			if ($iv === null || strlen($iv) !== $this->getIvLength()) {
 				return null;
 			}
 		}
 
-		$value = $this->decodeValue(substr($hash, 64), $iv);
+		$values = [];
 
-		if ($value === null) {
-			return null;
+		foreach ($segments as $segment) {
+			$values[] = $this->decodeValue($segment, $iv);
 		}
 
-		$values = [$value];
-
-		foreach ($arguments as $argument) {
-			$values[] = $this->decodeValue($argument, $iv);
+		if (($values[0] ?? null) === null) {
+			return null;
 		}
 
 		if ($iv !== '') {
 			$values[] = $iv;
-		}
-
-		if (hash_equals($this->hash($type->value, ...$values), substr($hash, 0, 64)) === false) {
-			return null;
-		}
-
-		if ($type !== EncodeType::Basic) {
-			array_pop($values);
-		}
-
-		if (count($values) === 0) {
-			return null;
 		}
 
 		return $values;
@@ -157,7 +182,7 @@ final class Encoder
 		}
 
 		if ($iv !== '') {
-			$val = openssl_encrypt($val, 'aes-256-cbc', $this->secret, 0, $iv);
+			$val = openssl_encrypt($val, self::Cipher, $this->secret, 0, $iv);
 
 			if ($val === false) {
 				throw new LogicException('Encryption failed.');
@@ -180,7 +205,7 @@ final class Encoder
 		}
 
 		if ($iv !== '') {
-			$decoded = openssl_decrypt($decoded, 'aes-256-cbc', $this->secret, 0, $iv);
+			$decoded = openssl_decrypt($decoded, self::Cipher, $this->secret, 0, $iv);
 
 			// A tampered segment or a token from another secret does not decrypt (the padding no longer
 			// checks out); that is bad input to reject, like a failed signature, not a fault in the encoder.
@@ -192,9 +217,32 @@ final class Encoder
 		return $decoded;
 	}
 
-	private function hash(?string ...$vals): string
+	/**
+	 * @param list<string> $segments Encoded segments; base64url has no dot, so the joined text has one reading.
+	 */
+	private function sign(array $segments): string
 	{
-		return hash_hmac('sha256', implode('.', $vals), $this->secret);
+		return hash_hmac('sha256', implode('.', [self::Version, $this->type->value, $this->purpose, ...$segments]), $this->secret);
+	}
+
+	/**
+	 * @param list<string|null> $values
+	 */
+	private function signLegacy(array $values): string
+	{
+		return hash_hmac('sha256', implode('.', [$this->type->value, ...$values]), $this->secret);
+	}
+
+	private function getIvLength(): int
+	{
+		/** @var int|false $length */
+		$length = openssl_cipher_iv_length(self::Cipher);
+
+		if ($length === false) {
+			throw new LogicException('Invalid cipher.');
+		}
+
+		return $length;
 	}
 
 }

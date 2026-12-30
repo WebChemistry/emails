@@ -8,6 +8,8 @@ use WebChemistry\Emails\Common\EncodeType;
 final class DefaultConfirmationManager implements ConfirmationManager
 {
 
+	private const Purpose = 'confirmation';
+
 	public function __construct(
 		private Encoder $encoder,
 	)
@@ -16,7 +18,7 @@ final class DefaultConfirmationManager implements ConfirmationManager
 
 	public function getConfirmationCode(string $email, ?string ...$arguments): string
 	{
-		return $this->encoder->withType(EncodeType::Encrypted)->encode($email, ...$arguments);
+		return $this->getEncoder()->encode($email, ...$arguments);
 	}
 
 	public function verify(string $code): ?string
@@ -26,7 +28,7 @@ final class DefaultConfirmationManager implements ConfirmationManager
 
 	public function decode(string $code): ?DecodedConfirmationValue
 	{
-		$values = $this->encoder->withType(EncodeType::Encrypted)->decode($code);
+		$values = $this->getEncoder()->decode($code);
 
 		if ($values === null) {
 			return null;
@@ -39,6 +41,11 @@ final class DefaultConfirmationManager implements ConfirmationManager
 		}
 
 		return new DecodedConfirmationValue($email, array_slice($values, 1));
+	}
+
+	private function getEncoder(): Encoder
+	{
+		return $this->encoder->withType(EncodeType::Encrypted)->withPurpose(self::Purpose);
 	}
 
 }

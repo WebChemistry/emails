@@ -17,14 +17,18 @@ final readonly class MailgunAdapter extends AbstractAdapter
 
 	private Mailgun $client;
 
+	/**
+	 * @param Mailgun|null $client Used instead of a client built from the API key and the endpoint.
+	 */
 	public function __construct(
 		#[SensitiveParameter]
 		string $apiKey,
 		private string $domain,
 		?string $endpoint = null,
+		?Mailgun $client = null,
 	)
 	{
-		$this->client = $endpoint ? Mailgun::create($apiKey, $endpoint) : Mailgun::create($apiKey);
+		$this->client = $client ?? ($endpoint ? Mailgun::create($apiKey, $endpoint) : Mailgun::create($apiKey));
 	}
 
 	public function send(array $recipients, Message $message, array $options = []): void
@@ -50,7 +54,8 @@ final readonly class MailgunAdapter extends AbstractAdapter
 
 		// The SDK takes no content type for an attachment; its multipart builder guesses one from the file name's extension.
 		foreach ($message->getAttachments() as $attachment) {
-			$builder->addStringAttachment($attachment->content, $attachment->fileName);
+			// It also cuts the name at the last slash, so "2026/12.pdf" would arrive as "12.pdf".
+			$builder->addStringAttachment($attachment->content, str_replace('/', '-', $attachment->fileName));
 		}
 
 		$builder->setOpenTracking(true);
@@ -66,6 +71,13 @@ final readonly class MailgunAdapter extends AbstractAdapter
 
 		$generator = $options[Mailer::UnsubscribeGeneratorOption] ?? null;
 
+		// Before the recipients: the builder sends a full batch while they are being added, and a header set
+		// afterwards would reach only the last batch.
+		if ($generator) {
+			$builder->addCustomHeader('List-Unsubscribe-Post', 'List-Unsubscribe=One-Click');
+			$builder->addCustomHeader('List-Unsubscribe', '<%recipient.unsubscribe_link%>');
+		}
+
 		foreach ($recipients as $recipient) {
 			$variables = [];
 
@@ -78,11 +90,6 @@ final readonly class MailgunAdapter extends AbstractAdapter
 			}
 
 			$builder->addToRecipient($recipient->email, $variables);
-		}
-
-		if ($generator) {
-			$builder->addCustomHeader('List-Unsubscribe-Post', 'List-Unsubscribe=One-Click');
-			$builder->addCustomHeader('List-Unsubscribe', '<%recipient.unsubscribe_link%>');
 		}
 
 		$builder->finalize();

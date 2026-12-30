@@ -2,11 +2,13 @@
 
 namespace Tests\Webhook;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\DatabaseEnvironment;
 use Tests\TestCase;
 use Tests\WebhookEnvironment;
 use WebChemistry\Emails\Adapter\Webhook\MailgunWebhookProcessor;
 use WebChemistry\Emails\Type\SuspensionType;
+use WebChemistry\Emails\Webhook\WebhookRequest;
 use WebChemistry\Emails\Webhook\WebhookResult;
 
 final class MailgunWebhookProcessorTest extends TestCase
@@ -161,6 +163,62 @@ final class MailgunWebhookProcessorTest extends TestCase
 
 		$this->assertSame(WebhookResult::Success, $code);
 		$this->assertSame(0, $this->inactivityPlugin->getCount($this->email, $this->sections->getSection('notifications')));
+	}
+
+	/**
+	 * The SDK sends the variable as JSON, so the quotes may come back with it.
+	 */
+	public function testQuotedSectionInTheVariables(): void
+	{
+		$code = $this->webhook->process(
+			$this->manager,
+			$this->createSignedRequest(['event' => 'unsubscribed', 'user-variables' => ['section' => '"section"']]),
+			'notifications',
+		);
+
+		$this->assertSame(WebhookResult::Success, $code);
+		$this->assertFalse($this->manager->canSend($this->email, 'section'));
+		$this->assertTrue($this->manager->canSend($this->email, 'notifications'));
+	}
+
+	#[TestWith(['"'])]
+	#[TestWith(['"section'])]
+	#[TestWith([['section']])]
+	public function testMalformedSectionInTheVariablesFallsBackToTheArgument(mixed $section): void
+	{
+		$code = $this->webhook->process(
+			$this->manager,
+			$this->createSignedRequest(['event' => 'unsubscribed', 'user-variables' => ['section' => $section]]),
+			'notifications',
+		);
+
+		$this->assertSame(WebhookResult::Success, $code);
+		$this->assertFalse($this->manager->canSend($this->email, 'notifications'));
+	}
+
+	public function testDeliveryClearsSoftBounces(): void
+	{
+		$this->manager->softBounce($this->email);
+
+		$code = $this->webhook->process($this->manager, $this->createSignedRequest(['event' => 'delivered']), 'notifications');
+
+		$this->assertSame(WebhookResult::Success, $code);
+		$this->assertSame(0, $this->softBounceModel->getBounceCount($this->email));
+	}
+
+	/**
+	 * @param mixed[] $eventData
+	 */
+	private function createSignedRequest(array $eventData): WebhookRequest
+	{
+		return new WebhookRequest('POST', json_encode([
+			'signature' => [
+				'token' => 'token',
+				'timestamp' => '1738097854',
+				'signature' => hash_hmac('sha256', '1738097854token', 'secret'),
+			],
+			'event-data' => ['recipient' => $this->email, ...$eventData],
+		], JSON_THROW_ON_ERROR), []);
 	}
 
 }

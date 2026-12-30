@@ -11,6 +11,9 @@ interface SectionSubscriptionMap
 	public function get(): array;
 
 	/**
+	 * Sets the subscription of the given categories; a category missing in the map keeps its current state.
+	 * An empty map unsubscribes from the whole section.
+	 *
 	 * @param array<string, bool> $values
 	 */
 	public function set(array $values): void;

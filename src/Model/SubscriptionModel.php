@@ -4,6 +4,7 @@ namespace WebChemistry\Emails\Model;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Query\QueryBuilder;
+use InvalidArgumentException;
 use WebChemistry\Emails\Common\PlatformQueryHelper;
 use WebChemistry\Emails\Connection\ConnectionAccessor;
 use WebChemistry\Emails\Event\BeforeEmailSentEvent;
@@ -24,21 +25,34 @@ final readonly class SubscriptionModel
 	}
 
 	/**
+	 * Sets the subscription of the given categories; a category missing in the map keeps its current state.
+	 * An empty map stands for a form with every box unchecked and unsubscribes from the whole section.
+	 *
 	 * @param array<string, bool> $values
 	 */
 	public function updateSectionByArrayOfBooleans(string $email, Section $section, array $values): void
 	{
+		foreach (array_keys($values) as $category) {
+			if (!$section->hasCategory((string) $category)) {
+				throw new InvalidArgumentException(sprintf('Category %s does not exist in section %s.', $category, $section->name));
+			}
+		}
+
+		if ($values !== [] && !isset($values[SectionCategory::Global]) && $section->hasCategories()) {
+			$values += $this->getSectionArrayOfBooleans($email, $section);
+		}
+
 		$unsetAll = $this->arrayAll($values, fn (bool $v): bool => !$v);
 
 		if (!$unsetAll) {
-			$categoriesToUnsubscribe = array_keys(array_filter($values, fn (bool $v): bool => !$v));
+			// PHP turns a numeric category name used as a key into an integer.
+			$categoriesToUnsubscribe = array_map(strval(...), array_keys(array_filter($values, fn (bool $v): bool => !$v)));
 		} else {
 			$categoriesToUnsubscribe = [SectionCategory::Global];
 		}
 
-		$this->reset($email, $section);
-
 		$this->_unsubscribe([$email], UnsubscribeType::User, $section, $categoriesToUnsubscribe);
+		$this->deleteExcept([$email], $section, $categoriesToUnsubscribe);
 	}
 
 	/**
@@ -155,13 +169,41 @@ final readonly class SubscriptionModel
 
 		$emails = is_string($emails) ? [$emails] : $emails;
 
+		$this->_unsubscribe($emails, $type, $category->section, [$category->name]);
+
 		if ($category->isGlobal() && $type === UnsubscribeType::User) {
-			$this->reset($emails, $category->section);
+			$this->deleteExcept($emails, $category->section, [$category->name]);
 		} else {
-			$this->recordActivity($emails, $category->section);
+			$this->deleteExcept($emails, $category->section, [$category->name], UnsubscribeType::Inactivity);
+		}
+	}
+
+	/**
+	 * Deletes what a new unsubscription replaces. Always called after the new rows are written: a failure in
+	 * between then leaves the recipient unsubscribed from more than they asked for, never from less.
+	 *
+	 * @param string[] $emails
+	 * @param string[] $keptCategories
+	 */
+	private function deleteExcept(array $emails, Section $section, array $keptCategories, ?UnsubscribeType $type = null): void
+	{
+		$qb = $this->connectionAccessor->get()->createQueryBuilder()
+			->delete('email_subscriptions')
+			->where('email IN(:emails) AND section = :section')
+			->setParameter('emails', $emails, ArrayParameterType::STRING)
+			->setParameter('section', $section->name);
+
+		if ($keptCategories !== []) {
+			$qb->andWhere('category NOT IN(:categories)')
+				->setParameter('categories', $keptCategories, ArrayParameterType::STRING);
 		}
 
-		$this->_unsubscribe($emails, $type, $category->section, [$category->name]);
+		if ($type !== null) {
+			$qb->andWhere('type = :type')
+				->setParameter('type', $type->value);
+		}
+
+		$qb->executeStatement();
 	}
 
 	/**
@@ -189,7 +231,8 @@ final readonly class SubscriptionModel
 			}
 		}
 
-		$fn = PlatformQueryHelper::updateColumns($type === UnsubscribeType::User ? ['type', 'created_at'] : ['created_at']);
+		// The user's own decision outranks inactivity: it replaces whatever is there and is never touched by it.
+		$fn = $type === UnsubscribeType::User ? PlatformQueryHelper::updateColumns(['type', 'created_at']) : null;
 
 		$this->insert('email_subscriptions', $values, ['email', 'section', 'category'], $fn);
 	}

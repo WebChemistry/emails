@@ -45,21 +45,26 @@ interface EmailManager
 
 	/**
 	 * Applies a decoded unsubscribe/resubscribe link payload, dispatching to {@see self::unsubscribe()}
-	 * or {@see self::resubscribe()}. A null value (invalid or tampered link) is ignored.
+	 * or {@see self::resubscribe()}. A null value (invalid or tampered link) is ignored, and so is a link to
+	 * a section or a category that is not configured any more.
 	 */
 	public function processDecodedSubscribeValue(DecodedUnsubscribeValue|DecodedResubscribeValue|null $value): void;
 
 	/**
-	 * Re-enables a previously unsubscribed recipient for the given category.
+	 * Re-enables a previously unsubscribed recipient for the given category. A recipient unsubscribed from the
+	 * whole section stays so until they are resubscribed to its global category.
 	 *
-	 * Dispatches an event so plugins can drop any per-recipient state they keep; the inactivity plugin
-	 * uses it to reset its counter for the section, giving the returning recipient a clean start.
+	 * When the recipient is subscribed afterwards, dispatches an event so plugins can drop any per-recipient
+	 * state they keep; the inactivity plugin uses it to reset its counter for the section, giving the returning
+	 * recipient a clean start.
 	 */
 	public function resubscribe(string $email, string $section, string $category = SectionCategory::Global): void;
 
 	/**
 	 * Records a soft bounce for the recipient. Once the configured bounce limit is reached the address
 	 * is suspended and an event is dispatched so plugins can drop any per-recipient state they keep.
+	 *
+	 * Only bounces in a row count: {@see self::emailDelivered()} and {@see self::emailOpened()} start over.
 	 */
 	public function softBounce(string $email): void;
 
@@ -75,12 +80,19 @@ interface EmailManager
 	/**
 	 * Signals that the recipient opened a message in the given section (a sign of activity).
 	 *
-	 * This only dispatches an event; the manager keeps no open state itself. The inactivity plugin
-	 * uses it to reset its counter for that section.
+	 * Clears the recipient's soft bounces, because the mailbox evidently works, and dispatches an event; the
+	 * manager keeps no open state itself. The inactivity plugin uses it to reset its counter for that section.
 	 *
 	 * @param string[]|string $emails
 	 */
 	public function emailOpened(array|string $emails, string $section): void;
+
+	/**
+	 * Signals that a message reached the recipient's mailbox, which clears their soft bounces.
+	 *
+	 * @param string[]|string $emails
+	 */
+	public function emailDelivered(array|string $emails): void;
 
 	/**
 	 * Filters the registry in place before sending, removing recipients that must not be contacted
@@ -130,8 +142,9 @@ interface EmailManager
 
 	/**
 	 * Unsubscribes the recipient from the section's global category for inactivity and dispatches an
-	 * {@see \WebChemistry\Emails\Event\InactiveEmailsEvent}. Normally called by the inactivity plugin
-	 * once its counter is exceeded, but it can also be invoked directly.
+	 * {@see \WebChemistry\Emails\Event\InactiveEmailsEvent}. Does nothing for a section that cannot be
+	 * unsubscribed from. Normally called by the inactivity plugin once its counter is exceeded, but it can also
+	 * be invoked directly.
 	 *
 	 * @param string[]|string $emails
 	 */

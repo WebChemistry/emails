@@ -4,10 +4,12 @@ namespace WebChemistry\Emails\Adapter;
 
 use InvalidArgumentException;
 use SensitiveParameter;
+use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 use WebChemistry\Emails\EmailAccount;
 use WebChemistry\Emails\EmailAccountWithFields;
+use WebChemistry\Emails\Exception\HttpClientException;
 use WebChemistry\Emails\Message;
 use WebChemistry\Emails\SubscriberEmailAccount;
 use WebChemistry\Emails\TemplateMessage;
@@ -26,6 +28,8 @@ final readonly class ElasticEmailAdapter extends AbstractAdapter
 	/**
 	 * @param EmailAccount[] $recipients
 	 * @param mixed[] $options Mailer specific options
+	 *
+	 * @throws HttpClientException
 	 */
 	public function send(array $recipients, Message $message, array $options = []): void
 	{
@@ -41,7 +45,7 @@ final readonly class ElasticEmailAdapter extends AbstractAdapter
 		}
 
 		$body = [
-			'Recipients' => array_map($this->accountToArray(...), $recipients),
+			'Recipients' => array_map($this->accountToArray(...), array_values($recipients)),
 			'Content' => array_filter([
 				'From' => $sender->toString(),
 				'TemplateName' => $message->getTemplate(),
@@ -53,7 +57,12 @@ final readonly class ElasticEmailAdapter extends AbstractAdapter
 			$body['Options'] = $bodyOptions;
 		}
 
-		$this->sendApiRequest('POST', '/v4/emails', $body);
+		try {
+			$this->sendApiRequest('POST', '/v4/emails', $body)
+				->getContent(); // throws an exception if the response is not successful
+		} catch (HttpExceptionInterface $exception) {
+			throw new HttpClientException($exception->getResponse());
+		}
 	}
 
 	/**

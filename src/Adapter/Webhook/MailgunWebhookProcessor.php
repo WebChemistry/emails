@@ -68,6 +68,8 @@ final class MailgunWebhookProcessor implements WebhookProcessor
 
 		if ($event === 'opened') {
 			$manager->emailOpened($email, $section);
+		} else if ($event === 'delivered') {
+			$manager->emailDelivered($email);
 		} else if ($event === 'unsubscribed') {
 			$manager->unsubscribe($email, $section);
 		} else if ($event === 'failed' && $severity === 'permanent') {
@@ -101,13 +103,23 @@ final class MailgunWebhookProcessor implements WebhookProcessor
 			return $fallback;
 		}
 
-		$section = $this->toString($variables[MailgunAdapter::SectionVariable] ?? null);
+		$section = $this->unquote($this->toString($variables[MailgunAdapter::SectionVariable] ?? null));
 
 		if ($section === '' || !$manager->getSections()->has($section)) {
 			return $fallback;
 		}
 
 		return $section;
+	}
+
+	/**
+	 * The SDK encodes custom variables as JSON, so a string is sent quoted and may come back that way.
+	 */
+	private function unquote(string $value): string
+	{
+		$decoded = str_starts_with($value, '"') ? json_decode($value) : null;
+
+		return is_string($decoded) ? $decoded : $value;
 	}
 
 	private function toString(mixed $value): string

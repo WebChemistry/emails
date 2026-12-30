@@ -2,8 +2,13 @@
 
 namespace Tests;
 
+use ArrayObject;
+use PHPUnit\Framework\Attributes\TestWith;
 use WebChemistry\Emails\Event\EmailMovedEvent;
+use WebChemistry\Emails\Event\EmailResubscribedEvent;
 use WebChemistry\Emails\Event\InactiveEmailsEvent;
+use WebChemistry\Emails\Link\DecodedResubscribeValue;
+use WebChemistry\Emails\Link\DecodedUnsubscribeValue;
 use WebChemistry\Emails\Section\Section;
 use WebChemistry\Emails\Section\SectionCategory;
 use WebChemistry\Emails\StringEmailRegistry;
@@ -249,6 +254,84 @@ final class EmailManagerTest extends TestCase
 		$this->manager->beforeEmailSent($registry = new StringEmailRegistry([$email]), $section, $category);
 
 		$this->assertCount(0, $registry->getEmails());
+	}
+
+	#[TestWith(['dropped', SectionCategory::Global])]
+	#[TestWith(['notifications', 'dropped'])]
+	public function testLinkToWhatIsNotConfiguredAnymoreIsIgnored(string $section, string $category): void
+	{
+		$events = $this->recordEvents(EmailResubscribedEvent::class);
+
+		$this->manager->processDecodedSubscribeValue(new DecodedUnsubscribeValue($this->firstEmail, $section, $category));
+		$this->manager->processDecodedSubscribeValue(new DecodedResubscribeValue($this->firstEmail, $section, $category));
+
+		$this->sendingIsAllowed($this->firstEmail, 'notifications');
+		$this->assertCount(0, $events);
+	}
+
+	public function testResubscribeToCategoryDoesNotUndoUnsubscribeFromTheSection(): void
+	{
+		$this->simulateSent($this->firstEmail, 'notifications');
+		$events = $this->recordEvents(EmailResubscribedEvent::class);
+
+		$this->manager->unsubscribe($this->firstEmail, 'notifications');
+		$this->manager->resubscribe($this->firstEmail, 'notifications', 'article');
+
+		$this->assertFalse($this->manager->canSend($this->firstEmail, 'notifications', 'article'));
+		$this->assertCount(0, $events);
+		$this->assertSame(1, $this->inactivityPlugin->getCount($this->firstEmail, $this->sections->getSection('notifications')));
+
+		$this->manager->resubscribe($this->firstEmail, 'notifications');
+
+		$this->assertTrue($this->manager->canSend($this->firstEmail, 'notifications', 'article'));
+		$this->assertCount(1, $events);
+	}
+
+	public function testInactiveDoesNothingWhereNobodyCanUnsubscribe(): void
+	{
+		$events = $this->recordEvents(InactiveEmailsEvent::class);
+
+		$this->manager->inactive($this->firstEmail, Section::Essential);
+
+		$this->assertCount(0, $events);
+		$this->sendingIsAllowed($this->firstEmail, Section::Essential);
+	}
+
+	public function testOnlySoftBouncesInARowSuspend(): void
+	{
+		$this->manager->softBounce($this->firstEmail);
+		$this->manager->softBounce($this->firstEmail);
+		$this->manager->emailDelivered($this->firstEmail);
+		$this->manager->softBounce($this->firstEmail);
+		$this->manager->softBounce($this->firstEmail);
+		$this->manager->emailOpened([$this->firstEmail], 'notifications');
+		$this->manager->softBounce($this->firstEmail);
+
+		$this->sendingIsAllowed($this->firstEmail, 'notifications');
+		$this->assertSame(1, $this->softBounceModel->getBounceCount($this->firstEmail));
+	}
+
+	public function testDeliveryDoesNotLiftSuspension(): void
+	{
+		$this->manager->hardBounce($this->firstEmail);
+		$this->manager->emailDelivered($this->firstEmail);
+
+		$this->sendingIsForbidden($this->firstEmail, 'notifications');
+	}
+
+	/**
+	 * @param class-string $className
+	 * @return ArrayObject<int, object> Filled as the events come.
+	 */
+	private function recordEvents(string $className): ArrayObject
+	{
+		$events = new ArrayObject();
+
+		$this->dispatcher->addListener($className, static function (object $event) use ($events): void {
+			$events->append($event);
+		});
+
+		return $events;
 	}
 
 }

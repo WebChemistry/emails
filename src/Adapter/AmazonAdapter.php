@@ -6,8 +6,11 @@ use Aws\Credentials\Credentials;
 use Aws\SesV2\SesV2Client;
 use InvalidArgumentException;
 use SensitiveParameter;
-use WebChemistry\Emails\EmailAccount;
+use Throwable;
+use WebChemistry\Emails\EmailAttachment;
+use WebChemistry\Emails\Exception\PartialDeliveryException;
 use WebChemistry\Emails\HtmlMessage;
+use WebChemistry\Emails\Mailer;
 use WebChemistry\Emails\Message;
 
 final readonly class AmazonAdapter extends AbstractAdapter
@@ -15,6 +18,9 @@ final readonly class AmazonAdapter extends AbstractAdapter
 
 	private SesV2Client $client;
 
+	/**
+	 * @param SesV2Client|null $client Used instead of a client built from the other arguments.
+	 */
 	public function __construct(
 		#[SensitiveParameter]
 		string $region,
@@ -24,6 +30,7 @@ final readonly class AmazonAdapter extends AbstractAdapter
 		?string $secretKey = null,
 		#[SensitiveParameter]
 		?string $token = null,
+		?SesV2Client $client = null,
 	)
 	{
 		$options = [
@@ -38,44 +45,114 @@ final readonly class AmazonAdapter extends AbstractAdapter
 			$options['credentials'] = new Credentials($accessKey, $secretKey, $token);
 		}
 
-		$this->client = new SesV2Client($options);
+		$this->client = $client ?? new SesV2Client($options);
 	}
 
+	/**
+	 * Sends a separate message to each recipient, so nobody sees the addresses of the others. A failure does not
+	 * stop the rest; when only some recipients fail, the exception says which.
+	 *
+	 * @throws PartialDeliveryException
+	 */
 	public function send(array $recipients, Message $message, array $options = []): void
 	{
 		if (!$message instanceof HtmlMessage) {
 			throw new InvalidArgumentException(sprintf('Message must be instance of %s.', HtmlMessage::class));
 		}
 
-		// The simple content of SES v2 this adapter sends has no attachments; they would need a raw MIME message.
-		if ($message->getAttachments() !== []) {
-			throw new InvalidArgumentException('Attachments are not supported by the Amazon adapter.');
-		}
-
 		$replyTo = $message->getReplyTo();
+		$generator = $options[Mailer::UnsubscribeGeneratorOption] ?? null;
 
-		$this->client->sendEmail([
-			'Destination' => [
-				// The SDK types the addresses as a list, and the recipients may come keyed.
-				'ToAddresses' => array_values(array_map(fn (EmailAccount $recipient): string => $recipient->email, $recipients)),
+		$content = [
+			'Subject' => [
+				'Charset' => 'UTF-8',
+				'Data' => $message->getSubject(),
 			],
-			'FromEmailAddress' => $message->getSender()->toString(),
-			...($replyTo !== null ? ['ReplyToAddresses' => [$replyTo->toString()]] : []),
-			'Content' => [
-				'Simple' => [
-					'Subject' => [
-						'Charset' => 'UTF-8',
-						'Data' => $message->getSubject(),
-					],
-					'Body' => [
-						'Html' => [
-							'Charset' => 'UTF-8',
-							'Data' => $message->getBody(),
-						],
-					],
+			'Body' => [
+				'Html' => [
+					'Charset' => 'UTF-8',
+					'Data' => $message->getBody(),
 				],
 			],
-		]);
+			...$this->createAttachments($message->getAttachments()),
+		];
+
+		$failures = [];
+		$sentCount = 0;
+
+		foreach ($recipients as $recipient) {
+			try {
+				$this->client->sendEmail([
+					'Destination' => [
+						'ToAddresses' => [$recipient->email],
+					],
+					'FromEmailAddress' => $message->getSender()->toAsciiString(),
+					...($replyTo !== null ? ['ReplyToAddresses' => [$replyTo->toAsciiString()]] : []),
+					'Content' => [
+						'Simple' => [
+							...$content,
+							...$this->createUnsubscribeHeaders($generator ? $generator($recipient->email) : null),
+						],
+					],
+				]);
+
+				$sentCount++;
+			} catch (Throwable $exception) {
+				$failures[$recipient->email] = $exception;
+			}
+		}
+
+		if ($failures === []) {
+			return;
+		}
+
+		// Nobody got the message, so there is nothing partial about it and the original error says it best.
+		if ($sentCount === 0) {
+			throw $failures[array_key_first($failures)];
+		}
+
+		throw new PartialDeliveryException($failures);
+	}
+
+	/**
+	 * @return array{Headers?: list<array{Name: string, Value: string}>}
+	 */
+	private function createUnsubscribeHeaders(?string $link): array
+	{
+		if ($link === null) {
+			return [];
+		}
+
+		return [
+			'Headers' => [
+				['Name' => 'List-Unsubscribe-Post', 'Value' => 'List-Unsubscribe=One-Click'],
+				['Name' => 'List-Unsubscribe', 'Value' => sprintf('<%s>', $link)],
+			],
+		];
+	}
+
+	/**
+	 * Needs aws/aws-sdk-php 3.342.20 or newer; an older one drops the attachments without a word, which is why
+	 * composer.json declares a conflict with it.
+	 *
+	 * @param list<EmailAttachment> $attachments
+	 * @return array{Attachments?: list<array{FileName: string, RawContent: string, ContentType: string, ContentDisposition: 'ATTACHMENT', ContentTransferEncoding: 'BASE64'}>}
+	 */
+	private function createAttachments(array $attachments): array
+	{
+		if ($attachments === []) {
+			return [];
+		}
+
+		return [
+			'Attachments' => array_map(static fn (EmailAttachment $attachment): array => [
+				'FileName' => $attachment->fileName,
+				'RawContent' => $attachment->content,
+				'ContentType' => $attachment->contentType,
+				'ContentDisposition' => 'ATTACHMENT',
+				'ContentTransferEncoding' => 'BASE64',
+			], $attachments),
+		];
 	}
 
 }

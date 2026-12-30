@@ -3,8 +3,8 @@
 namespace WebChemistry\Emails\Model;
 
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Platforms\SqlitePlatform;
 use Throwable;
+use WebChemistry\Emails\Common\PlatformQueryHelper;
 use WebChemistry\Emails\Connection\ConnectionAccessor;
 
 final readonly class SoftBounceModel
@@ -113,7 +113,7 @@ final readonly class SoftBounceModel
 		$query->where('c.email = :email');
 		$query->setParameter('email', $email);
 
-		if ($lock && !$this->connectionAccessor->get()->getDatabasePlatform() instanceof SqlitePlatform) {
+		if ($lock && !PlatformQueryHelper::isSqlite($this->connectionAccessor->get()->getDatabasePlatform())) {
 			$query->forUpdate();
 		}
 

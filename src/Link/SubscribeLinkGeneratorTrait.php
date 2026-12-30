@@ -3,6 +3,7 @@
 namespace WebChemistry\Emails\Link;
 
 use InvalidArgumentException;
+use WebChemistry\Emails\Common\Encoder;
 use WebChemistry\Emails\Section\SectionCategory;
 
 trait SubscribeLinkGeneratorTrait
@@ -63,7 +64,7 @@ trait SubscribeLinkGeneratorTrait
 
 		$sectionName = $category->section->name;
 
-		$value = $this->encoder->encode($email, $sectionName, $categoryName, ...$arguments);
+		$value = $this->getEncoderFor($parameterName)->encode($email, $sectionName, $categoryName, ...$arguments);
 
 		return $link . (str_contains($link, '?') ? '&' : '?') . "$parameterName=$value";
 	}
@@ -96,7 +97,9 @@ trait SubscribeLinkGeneratorTrait
 			return null;
 		}
 
-		$values = $this->encoder->decode($param);
+		// Links issued before v2 can be forged. An unsubscribe one is still honored - it sits in every message sent
+		// so far and must keep working - but a resubscribe one could opt a person back in against their will.
+		$values = $this->getEncoderFor($parameterName)->decode($param, acceptLegacy: $parameterName === 'u');
 
 		if ($values === null) {
 			return null;
@@ -111,6 +114,11 @@ trait SubscribeLinkGeneratorTrait
 		}
 
 		return new $constructor($email, $section, $category, array_slice($values, 3));
+	}
+
+	private function getEncoderFor(string $parameterName): Encoder
+	{
+		return $this->encoder->withPurpose($parameterName === 'r' ? 'resubscribe' : 'unsubscribe');
 	}
 
 }
