@@ -12,24 +12,14 @@ trait EmailBounceCounterEntity // @phpstan-ignore trait.unused
 
 	#[Id]
 	#[Column(type: 'string', length: 255)]
-	private string $email;
+	public private(set) string $email;
 
 	#[Column(type: 'integer', options: ['default' => '0'])]
-	private int $counter = 0;
+	public private(set) int $counter = 0;
 
 	public function __construct(string $email)
 	{
 		$this->email = $email;
-	}
-
-	public function getEmail(): string
-	{
-		return $this->email;
-	}
-
-	public function getCounter(): int
-	{
-		return $this->counter;
 	}
 
 	public function increment(): void

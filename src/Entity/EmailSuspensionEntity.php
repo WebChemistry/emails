@@ -14,35 +14,20 @@ trait EmailSuspensionEntity // @phpstan-ignore trait.unused
 
 	#[Id]
 	#[Column(type: 'string', length: 255)]
-	private string $email;
+	public private(set) string $email;
 
 	#[Id]
 	#[Column(type: 'string', length: 14, enumType: SuspensionType::class)]
-	private SuspensionType $type;
+	public private(set) SuspensionType $type;
 
 	#[Column(name: 'created_at', type: 'datetime_immutable')]
-	private DateTimeImmutable $createdAt;
+	public private(set) DateTimeImmutable $createdAt;
 
 	public function __construct(string $email, SuspensionType $type)
 	{
 		$this->email = $email;
 		$this->type = $type;
 		$this->createdAt = new DateTimeImmutable();
-	}
-
-	public function getEmail(): string
-	{
-		return $this->email;
-	}
-
-	public function getType(): SuspensionType
-	{
-		return $this->type;
-	}
-
-	public function getCreatedAt(): DateTimeImmutable
-	{
-		return $this->createdAt;
 	}
 
 }

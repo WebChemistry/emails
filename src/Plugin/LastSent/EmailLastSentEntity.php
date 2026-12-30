@@ -14,29 +14,20 @@ trait EmailLastSentEntity // @phpstan-ignore trait.unused
 
 	#[Id]
 	#[Column(type: 'string', length: 255)]
-	private string $email;
+	public private(set) string $email;
 
 	#[Id]
 	#[Column(type: 'string', length: Section::MaxLength)]
-	private string $section;
+	public private(set) string $section;
 
 	#[Column(name: 'sent_at', type: 'datetime_immutable')]
-	private DateTimeImmutable $sentAt;
+	public private(set) DateTimeImmutable $sentAt;
 
-	public function __construct(string $email)
+	public function __construct(string $email, string $section)
 	{
 		$this->email = $email;
+		$this->section = $section;
 		$this->sentAt = new DateTimeImmutable();
-	}
-
-	public function getEmail(): string
-	{
-		return $this->email;
-	}
-
-	public function getSentAt(): DateTimeImmutable
-	{
-		return $this->sentAt;
 	}
 
 }

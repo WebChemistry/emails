@@ -32,6 +32,8 @@ class EmailSubscription
 }
 ```
 
+The columns are readable as properties, such as `$subscription->section`.
+
 | Trait | Needed for |
 | --- | --- |
 | `Entity\EmailSubscriptionEntity` | always |
@@ -219,4 +221,5 @@ ALTER TABLE email_subscriptions DROP PRIMARY KEY, ADD PRIMARY KEY (email, sectio
 - `SectionSubscriptionMap::set()` keeps the state of missing categories and throws for unknown ones.
 - `EmailResubscribedEvent` is dispatched only when the recipient is really subscribed again, and also for changes made through `SectionSubscriptionMap`.
 - `EmailSuspendedEvent` has the reason as its second argument.
+- The entity traits have public properties instead of getters: `$entity->email` for `$entity->getEmail()`. `EmailSubscriptionEntity` and `EmailLastSentEntity` take the section, and the former also the category, in the constructor.
 - The Symfony bundle validates the format of an address before the validators of the application. It used to accept anything when there were none.

@@ -2,8 +2,13 @@
 
 namespace Tests\Entity;
 
+use Symfony\Component\Clock\MockClock;
 use Tests\EmailManagerEnvironment;
 use Tests\TestCase;
+use WebChemistry\Emails\Plugin\LastSent\LastSentConfig;
+use WebChemistry\Emails\Plugin\LastSent\LastSentPlugin;
+use WebChemistry\Emails\Section\SectionBlueprint;
+use WebChemistry\Emails\StringEmailRegistry;
 use WebChemistry\Emails\Type\SuspensionType;
 use WebChemistry\Emails\Type\UnsubscribeType;
 
@@ -18,8 +23,10 @@ final class EntityTest extends TestCase
 
 		$subscription = $this->findOnly(EmailSubscription::class);
 
-		$this->assertSame($this->firstEmail, $subscription->getEmail());
-		$this->assertSame(UnsubscribeType::User, $subscription->getType());
+		$this->assertSame(
+			[$this->firstEmail, 'notifications', 'article', UnsubscribeType::User],
+			[$subscription->email, $subscription->section, $subscription->category, $subscription->type],
+		);
 	}
 
 	public function testReadsSuspension(): void
@@ -28,15 +35,16 @@ final class EntityTest extends TestCase
 
 		$suspension = $this->findOnly(EmailSuspension::class);
 
-		$this->assertSame($this->firstEmail, $suspension->getEmail());
-		$this->assertSame(SuspensionType::SpamComplaint, $suspension->getType());
+		$this->assertSame([$this->firstEmail, SuspensionType::SpamComplaint], [$suspension->email, $suspension->type]);
 	}
 
 	public function testReadsBounceCounter(): void
 	{
 		$this->manager->softBounce($this->firstEmail);
 
-		$this->assertSame(1, $this->findOnly(EmailBounceCounter::class)->getCounter());
+		$counter = $this->findOnly(EmailBounceCounter::class);
+
+		$this->assertSame([$this->firstEmail, 1], [$counter->email, $counter->counter]);
 	}
 
 	public function testReadsInactivityCounter(): void
@@ -47,7 +55,37 @@ final class EntityTest extends TestCase
 
 		$counter = $this->findOnly(EmailInactivityCounter::class);
 
-		$this->assertSame([$section->name, 1], [$counter->getSection(), $counter->getCounter()]);
+		$this->assertSame([$this->firstEmail, $section->name, 1], [$counter->email, $counter->section, $counter->counter]);
+	}
+
+	public function testReadsLastSent(): void
+	{
+		$this->dispatcher->addSubscriber(new LastSentPlugin($this->connectionAccessor, new MockClock('2021-01-01 12:00:00')));
+		$this->sections->add(new SectionBlueprint('news', configs: [new LastSentConfig('8 hours')]));
+
+		$this->manager->afterEmailSent(new StringEmailRegistry([$this->firstEmail]), 'news');
+
+		$lastSent = $this->findOnly(EmailLastSent::class);
+
+		$this->assertSame(
+			[$this->firstEmail, 'news', '2021-01-01 12:00:00'],
+			[$lastSent->email, $lastSent->section, $lastSent->sentAt->format('Y-m-d H:i:s')],
+		);
+	}
+
+	public function testWritesEntities(): void
+	{
+		$entityManager = EntitySchema::createEntityManager($this->connection);
+
+		$entityManager->persist(new EmailSubscription($this->firstEmail, 'notifications', 'article', UnsubscribeType::User));
+		$entityManager->persist(new EmailLastSent($this->firstEmail, 'notifications'));
+		$entityManager->persist(new EmailSuspension($this->secondEmail, SuspensionType::SpamComplaint));
+		$entityManager->flush();
+
+		$this->assertFalse($this->manager->canSend($this->firstEmail, 'notifications', 'article'));
+		$this->assertTrue($this->manager->canSend($this->firstEmail, 'notifications', 'comment'));
+		$this->assertFalse($this->manager->canSend($this->secondEmail, 'notifications'));
+		$this->assertSame('notifications', $this->findOnly(EmailLastSent::class)->section);
 	}
 
 	/**
