@@ -12,6 +12,7 @@ use WebChemistry\Emails\Event\EmailOpenedEvent;
 use WebChemistry\Emails\Event\EmailResetEvent;
 use WebChemistry\Emails\Event\EmailResubscribedEvent;
 use WebChemistry\Emails\Event\EmailSuspendedEvent;
+use WebChemistry\Emails\Event\EmailUnsubscribedEvent;
 use WebChemistry\Emails\Event\InactiveEmailsEvent;
 use WebChemistry\Emails\Link\DecodedResubscribeValue;
 use WebChemistry\Emails\Link\DecodedUnsubscribeValue;
@@ -52,9 +53,7 @@ final readonly class DefaultEmailManager implements EmailManager
 	 */
 	public function hardBounce(array|string $emails): void
 	{
-		$this->suspensionModel->suspend($emails, SuspensionType::HardBounce);
-
-		$this->suspended($emails);
+		$this->suspend($emails, SuspensionType::HardBounce);
 	}
 
 	/**
@@ -66,14 +65,20 @@ final readonly class DefaultEmailManager implements EmailManager
 
 		$category = $this->sections->getCategory($section, $category);
 
+		if (!$emails || !$category->isUnsubscribable()) {
+			return;
+		}
+
 		foreach ($emails as $email) {
 			$this->subscriptionModel->unsubscribe($email, UnsubscribeType::User, $category);
 		}
+
+		$this->dispatcher?->dispatch(new EmailUnsubscribedEvent($emails, $category));
 	}
 
 	public function createSectionSubscriptionMap(string $section, string $email): SectionSubscriptionMap
 	{
-		return new DefaultSectionSubscriptionMap($this->subscriptionModel, $this->sections->getSection($section), $email);
+		return new DefaultSectionSubscriptionMap($this->subscriptionModel, $this->sections->getSection($section), $email, $this->dispatcher);
 	}
 
 	public function processDecodedSubscribeValue(DecodedUnsubscribeValue|DecodedResubscribeValue|null $value): void
@@ -114,9 +119,7 @@ final readonly class DefaultEmailManager implements EmailManager
 		$unsubscribed = $this->softBounceModel->incrementBounce($email);
 
 		if ($unsubscribed) {
-			$this->suspensionModel->suspend($unsubscribed, SuspensionType::SoftBounce);
-
-			$this->suspended($unsubscribed);
+			$this->suspend($unsubscribed, SuspensionType::SoftBounce);
 		}
 	}
 
@@ -125,9 +128,7 @@ final readonly class DefaultEmailManager implements EmailManager
 	 */
 	public function spamComplaint(array|string $emails): void
 	{
-		$this->suspensionModel->suspend($emails, SuspensionType::SpamComplaint);
-
-		$this->suspended($emails);
+		$this->suspend($emails, SuspensionType::SpamComplaint);
 	}
 
 	/**
@@ -242,11 +243,12 @@ final readonly class DefaultEmailManager implements EmailManager
 	/**
 	 * @param string[]|string $emails
 	 */
-	private function suspended(array|string $emails): void
+	private function suspend(array|string $emails, SuspensionType $type): void
 	{
+		$this->suspensionModel->suspend($emails, $type);
 		$this->softBounceModel->resetBounce($emails);
 
-		$this->dispatcher?->dispatch(new EmailSuspendedEvent(is_string($emails) ? [$emails] : $emails));
+		$this->dispatcher?->dispatch(new EmailSuspendedEvent(is_string($emails) ? [$emails] : $emails, $type));
 	}
 
 	public function cleanup(): void

@@ -12,7 +12,7 @@ interface SectionSubscriptionMap
 
 	/**
 	 * Sets the subscription of the given categories; a category missing in the map keeps its current state.
-	 * An empty map unsubscribes from the whole section.
+	 * An empty map unsubscribes from the whole section. Dispatches an event for what really changed.
 	 *
 	 * @param array<string, bool> $values
 	 */

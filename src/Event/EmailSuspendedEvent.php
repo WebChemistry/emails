@@ -2,6 +2,8 @@
 
 namespace WebChemistry\Emails\Event;
 
+use WebChemistry\Emails\Type\SuspensionType;
+
 final readonly class EmailSuspendedEvent
 {
 
@@ -10,6 +12,7 @@ final readonly class EmailSuspendedEvent
 	 */
 	public function __construct(
 		public array $emails,
+		public SuspensionType $type,
 	)
 	{
 	}

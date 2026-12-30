@@ -149,6 +149,17 @@ $map->set(['article' => false]); // a missing category keeps its state
 $map->set([]); // unsubscribes from the whole section
 ```
 
+### Events
+
+Listen to them to keep another system in step, such as the subscribers in MailerLite.
+
+| Event | When |
+| --- | --- |
+| `EmailUnsubscribedEvent` | A recipient left a category, or the whole section when the category is global. |
+| `InactiveEmailsEvent` | Recipients were unsubscribed from a section for inactivity. |
+| `EmailResubscribedEvent` | A recipient returned to a section. |
+| `EmailSuspendedEvent` | Addresses were suspended after a bounce or a spam complaint; `$type` is the reason. |
+
 ## Webhooks
 
 ```php
@@ -206,5 +217,6 @@ ALTER TABLE email_subscriptions DROP PRIMARY KEY, ADD PRIMARY KEY (email, sectio
 - `MailerliteAdapter` reports accounts refused inside a batch, and a failed batch does not stop the next ones.
 - `SelectiveAdapter` also picks an adapter by the section of the message.
 - `SectionSubscriptionMap::set()` keeps the state of missing categories and throws for unknown ones.
-- `EmailResubscribedEvent` is dispatched only when the recipient is really subscribed again.
+- `EmailResubscribedEvent` is dispatched only when the recipient is really subscribed again, and also for changes made through `SectionSubscriptionMap`.
+- `EmailSuspendedEvent` has the reason as its second argument.
 - The Symfony bundle validates the format of an address before the validators of the application. It used to accept anything when there were none.

@@ -6,12 +6,16 @@ use ArrayObject;
 use PHPUnit\Framework\Attributes\TestWith;
 use WebChemistry\Emails\Event\EmailMovedEvent;
 use WebChemistry\Emails\Event\EmailResubscribedEvent;
+use WebChemistry\Emails\Event\EmailSuspendedEvent;
+use WebChemistry\Emails\Event\EmailUnsubscribedEvent;
 use WebChemistry\Emails\Event\InactiveEmailsEvent;
 use WebChemistry\Emails\Link\DecodedResubscribeValue;
 use WebChemistry\Emails\Link\DecodedUnsubscribeValue;
 use WebChemistry\Emails\Section\Section;
+use WebChemistry\Emails\Section\SectionBlueprint;
 use WebChemistry\Emails\Section\SectionCategory;
 use WebChemistry\Emails\StringEmailRegistry;
+use WebChemistry\Emails\Type\SuspensionType;
 use WebChemistry\Emails\Type\UnsubscribeType;
 
 final class EmailManagerTest extends TestCase
@@ -317,6 +321,107 @@ final class EmailManagerTest extends TestCase
 		$this->manager->emailDelivered($this->firstEmail);
 
 		$this->sendingIsForbidden($this->firstEmail, 'notifications');
+	}
+
+	public function testReturnThroughTheMapStartsWithCleanInactivityCounter(): void
+	{
+		$section = $this->sections->getSection('notifications');
+		$map = $this->manager->createSectionSubscriptionMap('notifications', $this->firstEmail);
+
+		$this->simulateSent($this->firstEmail, 'notifications');
+		$this->simulateSent($this->firstEmail, 'notifications');
+		$map->set([]);
+
+		$this->assertSame(2, $this->inactivityPlugin->getCount($this->firstEmail, $section));
+
+		$map->set(['article' => true, 'comment' => true, 'mention' => true]);
+
+		$this->assertSame(0, $this->inactivityPlugin->getCount($this->firstEmail, $section));
+
+		$this->simulateSent($this->firstEmail, 'notifications');
+
+		$this->sendingIsAllowed($this->firstEmail, 'notifications');
+	}
+
+	public function testMapDispatchesWhatChanged(): void
+	{
+		$unsubscribed = $this->recordEvents(EmailUnsubscribedEvent::class);
+		$resubscribed = $this->recordEvents(EmailResubscribedEvent::class);
+		$section = $this->sections->getSection('notifications');
+		$map = $this->manager->createSectionSubscriptionMap('notifications', $this->firstEmail);
+
+		$map->set(['article' => true]);
+		$this->assertSame([0, 0], [count($unsubscribed), count($resubscribed)]);
+
+		$map->set(['article' => false, 'comment' => false]);
+		$this->assertEquals([
+			new EmailUnsubscribedEvent([$this->firstEmail], $section->getCategory('article')),
+			new EmailUnsubscribedEvent([$this->firstEmail], $section->getCategory('comment')),
+		], $unsubscribed->exchangeArray([]));
+		$this->assertCount(0, $resubscribed);
+
+		$map->set(['article' => true, 'mention' => false]);
+		$this->assertEquals(
+			[new EmailUnsubscribedEvent([$this->firstEmail], $section->getCategory('mention'))],
+			$unsubscribed->exchangeArray([]),
+		);
+		$this->assertEquals([new EmailResubscribedEvent($this->firstEmail, $section)], $resubscribed->exchangeArray([]));
+
+		$map->set(['article' => false]);
+		$this->assertEquals(
+			[new EmailUnsubscribedEvent([$this->firstEmail], $section->getGlobalCategory())],
+			$unsubscribed->exchangeArray([]),
+		);
+
+		$map->set([]);
+		$this->assertSame([0, 0], [count($unsubscribed), count($resubscribed)]);
+	}
+
+	public function testMapOfSectionWithoutCategoriesDispatchesWhatChanged(): void
+	{
+		$this->sections->add(new SectionBlueprint('news'));
+		$unsubscribed = $this->recordEvents(EmailUnsubscribedEvent::class);
+		$resubscribed = $this->recordEvents(EmailResubscribedEvent::class);
+		$map = $this->manager->createSectionSubscriptionMap('news', $this->firstEmail);
+
+		$map->set([SectionCategory::Global => false]);
+		$this->assertSame([1, 0], [count($unsubscribed), count($resubscribed)]);
+		$this->sendingIsForbidden($this->firstEmail, 'news');
+
+		$map->set([SectionCategory::Global => true]);
+		$this->assertSame([1, 1], [count($unsubscribed), count($resubscribed)]);
+		$this->sendingIsAllowed($this->firstEmail, 'news');
+	}
+
+	public function testUnsubscribeDispatchesEvent(): void
+	{
+		$events = $this->recordEvents(EmailUnsubscribedEvent::class);
+
+		$this->manager->unsubscribe([$this->firstEmail, $this->secondEmail], 'notifications', 'article');
+		$this->manager->unsubscribe([], 'notifications');
+		$this->manager->unsubscribe($this->firstEmail, Section::Essential);
+		$this->manager->inactive($this->firstEmail, 'notifications');
+
+		$this->assertEquals([
+			new EmailUnsubscribedEvent([$this->firstEmail, $this->secondEmail], $this->sections->getCategory('notifications', 'article')),
+		], $events->getArrayCopy());
+	}
+
+	public function testSuspensionSaysItsReason(): void
+	{
+		$events = $this->recordEvents(EmailSuspendedEvent::class);
+
+		$this->manager->hardBounce($this->firstEmail);
+		$this->manager->spamComplaint([$this->firstEmail, $this->secondEmail]);
+		$this->manager->softBounce($this->thirdEmail);
+		$this->manager->softBounce($this->thirdEmail);
+		$this->manager->softBounce($this->thirdEmail);
+
+		$this->assertEquals([
+			new EmailSuspendedEvent([$this->firstEmail], SuspensionType::HardBounce),
+			new EmailSuspendedEvent([$this->firstEmail, $this->secondEmail], SuspensionType::SpamComplaint),
+			new EmailSuspendedEvent([$this->thirdEmail], SuspensionType::SoftBounce),
+		], $events->getArrayCopy());
 	}
 
 	/**

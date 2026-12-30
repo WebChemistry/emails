@@ -32,14 +32,16 @@ interface EmailManager
 	public function hardBounce(array|string $emails): void;
 
 	/**
-	 * Unsubscribes the recipient from the given category as an explicit user action.
+	 * Unsubscribes the recipient from the given category as an explicit user action and dispatches an event. Does
+	 * nothing for a section that cannot be unsubscribed from.
 	 *
 	 * @param string[]|string $emails
 	 */
 	public function unsubscribe(array|string $emails, string $section, string $category = SectionCategory::Global): void;
 
 	/**
-	 * Builds a view over the recipient's subscription state for every category of the section.
+	 * Builds a view over the recipient's subscription state for every category of the section. Changes made through
+	 * it dispatch the same events as {@see self::unsubscribe()} and {@see self::resubscribe()}.
 	 */
 	public function createSectionSubscriptionMap(string $section, string $email): SectionSubscriptionMap;
 
