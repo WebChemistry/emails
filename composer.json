@@ -51,7 +51,6 @@
 		"aws/aws-sdk-php": "To send emails through Amazon SES",
 		"doctrine/orm": "To map the tables with the entity traits",
 		"mailgun/mailgun-php": "To send emails through Mailgun",
-		"symfony/clock": "To use the token entity trait",
 		"symfony/console": "To generate a secret with the email:generate-secret command",
 		"symfony/event-dispatcher": "To use the inactivity and last sent plugins",
 		"symfony/http-client": "To use Elastic Email, MailerLite and the Ninja mail tester",

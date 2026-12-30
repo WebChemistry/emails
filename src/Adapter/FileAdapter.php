@@ -5,7 +5,6 @@ namespace WebChemistry\Emails\Adapter;
 use Nette\Utils\FileSystem;
 use RuntimeException;
 use WebChemistry\Emails\EmailAccount;
-use WebChemistry\Emails\EmailAccountWithFields;
 use WebChemistry\Emails\HtmlMessage;
 use WebChemistry\Emails\Mailer;
 use WebChemistry\Emails\MailerAdapter;
@@ -186,13 +185,6 @@ final readonly class FileAdapter implements MailerAdapter
 	 */
 	private function processAccount(EmailAccount $account): string|array
 	{
-		if ($account instanceof EmailAccountWithFields) {
-			return [
-				'email' => $account->toString(),
-				'fields' => $account->fields,
-			];
-		}
-
 		if ($account instanceof SubscriberEmailAccount) {
 			return [
 				'email' => $account->toString(),

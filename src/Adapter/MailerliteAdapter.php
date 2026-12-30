@@ -8,7 +8,6 @@ use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use WebChemistry\Emails\EmailAccount;
-use WebChemistry\Emails\EmailAccountWithFields;
 use WebChemistry\Emails\Exception\HttpClientException;
 use WebChemistry\Emails\Exception\MailerException;
 use WebChemistry\Emails\Exception\PartialDeliveryException;
@@ -130,12 +129,7 @@ final readonly class MailerliteAdapter extends AbstractAdapter
 			$values['name'] = $account->name;
 		}
 
-		if ($account instanceof EmailAccountWithFields) {
-			if ($account->fields !== []) {
-				$values['fields'] = $account->fields;
-			}
-
-		} else if ($account instanceof SubscriberEmailAccount) {
+		if ($account instanceof SubscriberEmailAccount) {
 			if ($account->fields !== []) {
 				$values['fields'] = $account->fields;
 			}

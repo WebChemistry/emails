@@ -211,6 +211,14 @@ ALTER TABLE email_subscriptions DROP PRIMARY KEY, ADD PRIMARY KEY (email, sectio
 
 **Links.** Tokens are signed for a single purpose, so an unsubscribe link can no longer be turned into a confirmation code or a resubscribe link. Unsubscribe links and confirmation codes already sent keep working. Resubscribe links already sent do not.
 
+**Removed classes**
+
+| Class | Instead |
+| --- | --- |
+| `CompoundMailer`, `SelectiveMailer` | `CompoundAdapter`, `SelectiveAdapter` |
+| `EmailAccountWithFields` | `SubscriberEmailAccount` |
+| `EmailConfiguration`, `TokenEntity` | Nothing, the library did not use them. |
+
 **Behaviour**
 
 - `EmailManager` has a new method `emailDelivered()`; add it to your own implementations.
