@@ -32,6 +32,13 @@ trait EmailSubscriptionEntity // @phpstan-ignore trait.unused
 	#[Column(name: 'created_at', type: 'datetime_immutable')]
 	public private(set) DateTimeImmutable $createdAt;
 
+	/** Days of the last winback sent to a recipient unsubscribed for inactivity, null when there was none. */
+	#[Column(name: 'winback_days', type: 'integer', nullable: true)]
+	public private(set) ?int $winbackDays = null;
+
+	#[Column(name: 'winback_at', type: 'datetime_immutable', nullable: true)]
+	public private(set) ?DateTimeImmutable $winbackAt = null;
+
 	public function __construct(string $email, string $section, string $category, UnsubscribeType $type)
 	{
 		$this->email = $email;

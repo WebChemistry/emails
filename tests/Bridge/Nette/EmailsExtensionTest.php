@@ -19,7 +19,7 @@ use WebChemistry\Emails\EmailManager;
 use WebChemistry\Emails\Link\DecodedUnsubscribeValue;
 use WebChemistry\Emails\Link\SubscribeLinkGenerator;
 use WebChemistry\Emails\Plugin\Inactivity\InactivityConfig;
-use WebChemistry\Emails\Plugin\Inactivity\Reengagement;
+use WebChemistry\Emails\Plugin\Inactivity\Winback;
 
 final class EmailsExtensionTest extends TestCase
 {
@@ -42,21 +42,21 @@ final class EmailsExtensionTest extends TestCase
 		$this->assertEquals(new InactivityConfig(5), $news->configCollection->getOrNull(InactivityConfig::class));
 	}
 
-	public function testConfiguresReengagements(): void
+	public function testConfiguresWinbacks(): void
 	{
 		$sections = $this->createContainer([
 			'sections' => [
 				[
 					'name' => 'news',
 					'configs' => [
-						new Statement(InactivityConfig::class, [60, [14, new Statement(Reengagement::class, [28, 'Second', '<p>Second</p>'])]]),
+						new Statement(InactivityConfig::class, [60, [14, new Statement(Winback::class, [28, 'Second', '<p>Second</p>'])]]),
 					],
 				],
 			],
 		])->getByType(EmailManager::class)->getSections();
 
 		$this->assertEquals(
-			new InactivityConfig(60, [new Reengagement(14), new Reengagement(28, 'Second', '<p>Second</p>')]),
+			new InactivityConfig(60, [new Winback(14), new Winback(28, 'Second', '<p>Second</p>')]),
 			$sections->getSection('news')->configCollection->getOrNull(InactivityConfig::class),
 		);
 	}

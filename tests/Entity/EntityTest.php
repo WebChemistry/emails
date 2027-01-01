@@ -27,6 +27,7 @@ final class EntityTest extends TestCase
 			[$this->firstEmail, 'notifications', 'article', UnsubscribeType::User],
 			[$subscription->email, $subscription->section, $subscription->category, $subscription->type],
 		);
+		$this->assertSame([null, null], [$subscription->winbackDays, $subscription->winbackAt]);
 	}
 
 	public function testReadsSuspension(): void
@@ -56,8 +57,6 @@ final class EntityTest extends TestCase
 		$counter = $this->findOnly(EmailInactivityCounter::class);
 
 		$this->assertSame([$this->firstEmail, $section->name, 1], [$counter->email, $counter->section, $counter->counter]);
-		$this->assertSame('2026-01-01 10:00:00', $counter->inactiveSince?->format('Y-m-d H:i:s'));
-		$this->assertSame([0, null], [$counter->reengagementDays, $counter->reengagementAt]);
 	}
 
 	public function testReadsLastSent(): void

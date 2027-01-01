@@ -25,11 +25,11 @@ trait EmailManagerEnvironment
 
 	private InactivityPlugin $inactivityPlugin;
 
-	private MockClock $inactivityClock;
-
 	private EmailManager $manager;
 
 	private SubscriptionModel $subscriptionModel;
+
+	private MockClock $subscriptionClock;
 
 	private SuspensionModel $suspensionModel;
 
@@ -43,12 +43,12 @@ trait EmailManagerEnvironment
 		$encoder = new Encoder('secret');
 
 		$this->softBounceModel = new SoftBounceModel($this->connectionAccessor);
-		$this->subscriptionModel = new SubscriptionModel($this->connectionAccessor);
+		$this->subscriptionClock = new MockClock('2026-01-01 10:00:00');
+		$this->subscriptionModel = new SubscriptionModel($this->connectionAccessor, $this->subscriptionClock);
 		$this->unsubscribeLinkGenerator = new BaseUrlSubscribeLinkGenerator('http://example.com', $this->sections, $encoder);
 		$this->suspensionModel = new SuspensionModel($this->connectionAccessor);
 		$this->dispatcher = new EventDispatcher();
-		$this->inactivityClock = new MockClock('2026-01-01 10:00:00');
-		$this->inactivityPlugin = new InactivityPlugin($this->connectionAccessor, $this->inactivityClock);
+		$this->inactivityPlugin = new InactivityPlugin($this->connectionAccessor);
 		$this->dispatcher->addSubscriber($this->inactivityPlugin);
 		$this->manager = new DefaultEmailManager(
 			$this->sections,

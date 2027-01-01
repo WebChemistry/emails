@@ -18,7 +18,7 @@ use WebChemistry\Emails\Link\SubscribeLinkGenerator;
 use WebChemistry\Emails\Mailer;
 use WebChemistry\Emails\MailerAdapter;
 use WebChemistry\Emails\Plugin\Inactivity\InactivityConfig;
-use WebChemistry\Emails\Plugin\Inactivity\Reengagement;
+use WebChemistry\Emails\Plugin\Inactivity\Winback;
 use WebChemistry\Emails\Validator\EmailValidator;
 use WebChemistry\Emails\Validator\ValidationResult;
 
@@ -59,21 +59,20 @@ final class EmailsBundleTest extends TestCase
 		$this->assertEquals(new InactivityConfig(5), $news->configCollection->getOrNull(InactivityConfig::class));
 	}
 
-	public function testConfiguresReengagements(): void
+	public function testConfiguresWinbacks(): void
 	{
 		$sections = $this->getManager($this->createContainer([
 			'sections' => [
-				'days' => ['configs' => [['class' => InactivityConfig::class, 'arguments' => [60, [14, 28]]]]],
+				'days' => ['configs' => [['class' => InactivityConfig::class, 'arguments' => [60, [0, 14]]]]],
 				'messages' => [
 					'configs' => [
 						[
 							'class' => InactivityConfig::class,
 							'arguments' => [
 								'$limit' => 60,
-								'$graceDays' => 7,
-								'$reengagements' => [
-									['class' => Reengagement::class, 'arguments' => [14, 'First', '<p>First</p>']],
-									['class' => Reengagement::class, 'arguments' => ['$days' => 28, '$subject' => 'Second', '$body' => '<p>Second</p>', '$text' => 'Second']],
+								'$winbacks' => [
+									['class' => Winback::class, 'arguments' => [14, 'First', '<p>First</p>']],
+									['class' => Winback::class, 'arguments' => ['$days' => 28, '$subject' => 'Second', '$body' => '<p>Second</p>', '$text' => 'Second']],
 								],
 							],
 						],
@@ -83,11 +82,11 @@ final class EmailsBundleTest extends TestCase
 		]))->getSections();
 
 		$this->assertEquals(
-			new InactivityConfig(60, [new Reengagement(14), new Reengagement(28)]),
+			new InactivityConfig(60, [new Winback(0), new Winback(14)]),
 			$sections->getSection('days')->configCollection->getOrNull(InactivityConfig::class),
 		);
 		$this->assertEquals(
-			new InactivityConfig(60, [new Reengagement(14, 'First', '<p>First</p>'), new Reengagement(28, 'Second', '<p>Second</p>', 'Second')], 7),
+			new InactivityConfig(60, [new Winback(14, 'First', '<p>First</p>'), new Winback(28, 'Second', '<p>Second</p>', 'Second')]),
 			$sections->getSection('messages')->configCollection->getOrNull(InactivityConfig::class),
 		);
 	}

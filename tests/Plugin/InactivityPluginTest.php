@@ -56,6 +56,14 @@ final class InactivityPluginTest extends TestCase
 		$this->assertSame(0, $this->inactivityPlugin->getCount($this->firstEmail, $this->sections->getSection('notifications')));
 	}
 
+	public function testResetOnUnsubscribeFromOneCategory(): void
+	{
+		$this->manager->afterEmailSent(new StringEmailRegistry([$this->firstEmail]), 'notifications');
+		$this->manager->unsubscribe($this->firstEmail, 'notifications', 'article');
+
+		$this->assertSame(0, $this->inactivityPlugin->getCount($this->firstEmail, $this->sections->getSection('notifications')));
+	}
+
 	public function testResetOnSuspension(): void
 	{
 		$this->manager->afterEmailSent(new StringEmailRegistry([$this->firstEmail]), 'notifications');

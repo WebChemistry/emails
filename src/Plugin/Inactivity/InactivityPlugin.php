@@ -2,9 +2,7 @@
 
 namespace WebChemistry\Emails\Plugin\Inactivity;
 
-use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
-use Psr\Clock\ClockInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use WebChemistry\Emails\Connection\ConnectionAccessor;
 use WebChemistry\Emails\Event\AfterEmailSentEvent;
@@ -25,7 +23,6 @@ final class InactivityPlugin implements EventSubscriberInterface
 
 	public function __construct(
 		private ConnectionAccessor $connectionAccessor,
-		private ?ClockInterface $clock = null,
 	)
 	{
 	}
@@ -92,7 +89,7 @@ final class InactivityPlugin implements EventSubscriberInterface
 
 	public function emailMoved(EmailMovedEvent $event): void
 	{
-		$this->moveEmail('email_inactivity_counters', ['section', 'counter', 'inactive_since', 'reengagement_days', 'reengagement_at'], $event->from, $event->to);
+		$this->moveEmail('email_inactivity_counters', ['section', 'counter'], $event->from, $event->to);
 	}
 
 	/**
@@ -107,25 +104,14 @@ final class InactivityPlugin implements EventSubscriberInterface
 			return [];
 		}
 
-		$now = $this->now()->format('Y-m-d H:i:s');
-
 		$this->insert(
 			'email_inactivity_counters',
-			array_map(fn (string $email) => [
-				'email' => $email,
-				'section' => $section->name,
-				'counter' => 1,
-				'inactive_since' => $now,
-			], $emails),
+			array_map(fn (string $email) => ['email' => $email, 'section' => $section->name, 'counter' => 1], $emails),
 			['email', 'section'],
-			// Counters from before the column existed start with the next message.
-			fn (string $platform) => sprintf(
-				'counter = counter + 1, inactive_since = COALESCE(inactive_since, %s)',
-				$platform === 'mysql' ? 'VALUES(inactive_since)' : 'excluded.inactive_since',
-			),
+			fn () => 'counter = counter + 1',
 		);
 
-		$this->resetCounter($inactiveEmails = $this->getInactiveEmails($section, $limit), $section);
+		$this->resetCounter($inactiveEmails = $this->getInactiveEmails($section->name, $limit), $section);
 
 		return $inactiveEmails;
 	}
@@ -179,28 +165,18 @@ final class InactivityPlugin implements EventSubscriberInterface
 	/**
 	 * @return string[]
 	 */
-	private function getInactiveEmails(Section $section, int $limit): array
+	private function getInactiveEmails(string $section, int $limit): array
 	{
 		$connection = $this->connectionAccessor->get();
 
-		$qb = $connection->createQueryBuilder()
+		$result = $connection->createQueryBuilder()
 			->select('email')
 			->from('email_inactivity_counters')
 			->where('counter > :counter')
 			->andWhere('section = :section')
 			->setParameter('counter', $limit)
-			->setParameter('section', $section->name);
-
-		$config = $section->configCollection->getOrNull(InactivityConfig::class);
-		$lastReengagement = array_last($config->reengagements ?? []);
-
-		if ($config !== null && $lastReengagement !== null) {
-			$qb->andWhere('reengagement_days >= :lastReengagementDays AND reengagement_at <= :lastReengagementSentAt')
-				->setParameter('lastReengagementDays', $lastReengagement->days)
-				->setParameter('lastReengagementSentAt', $this->now()->modify(sprintf('-%d days', $config->graceDays))->format('Y-m-d H:i:s'));
-		}
-
-		$result = $qb->executeQuery();
+			->setParameter('section', $section)
+			->executeQuery();
 
 		$emails = [];
 
@@ -209,11 +185,6 @@ final class InactivityPlugin implements EventSubscriberInterface
 		}
 
 		return $emails;
-	}
-
-	private function now(): DateTimeImmutable
-	{
-		return $this->clock?->now() ?? new DateTimeImmutable();
 	}
 
 }

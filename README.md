@@ -188,9 +188,9 @@ The signature is verified, but its age and repeated use are not. For the other p
 - `InactivityPlugin` with `InactivityConfig(60)` on a section unsubscribes a recipient who neither opened nor clicked any of more than 60 messages in a row. **It needs open events.** Only the Mailgun webhook reports them; with another provider call `EmailManager::emailOpened()`, or everybody ends up unsubscribed.
 - `LastSentPlugin` with `LastSentConfig('8 hours')` on a section skips a recipient who got a message of that section in the last 8 hours. Call `EmailManager::cleanup()` periodically to delete old records.
 
-### Re-engagement
+### Winbacks
 
-A series of messages, also called a winback, that tries to bring an inactive recipient back before they are unsubscribed. Each has the number of days of inactivity after which it is due, and a subject and a body of its own:
+Messages for recipients who were unsubscribed for inactivity: the first one tells them so and why, the others remind them. Each has the number of days since the unsubscription after which it is due, and a subject and a body of its own:
 
 ```yaml
 notifications:
@@ -198,35 +198,33 @@ notifications:
         - class: WebChemistry\Emails\Plugin\Inactivity\InactivityConfig
           arguments:
               $limit: 60
-              $reengagements:
-                  - class: WebChemistry\Emails\Plugin\Inactivity\Reengagement
-                    arguments: [14, 'We miss you', '<p>... <a href="{resubscribeLink}">Keep me subscribed</a></p>']
-                  - class: WebChemistry\Emails\Plugin\Inactivity\Reengagement
-                    arguments: [28, 'Shall we stop?', '<p>... <a href="{resubscribeLink}">No, keep writing</a></p>']
+              $winbacks:
+                  - class: WebChemistry\Emails\Plugin\Inactivity\Winback
+                    arguments: [0, 'We turned off your notifications', '<p>You have not opened the last 60. <a href="{resubscribeLink}">Turn them back on</a></p>']
+                  - class: WebChemistry\Emails\Plugin\Inactivity\Winback
+                    arguments: [14, 'Do you miss anything?', '<p>... <a href="{resubscribeLink}">Turn them back on</a></p>']
 ```
 
-In Nette write `InactivityConfig(60, [Reengagement(14, ...), Reengagement(28, ...)])` with the full class names.
+In Nette write `InactivityConfig(60, [Winback(0, ...), Winback(14, ...)])` with the full class names.
 
-Register the sender next to `InactivityPlugin` and call `ReengagementSender::send()` once a day:
+Register the sender next to `InactivityPlugin` and call `WinbackSender::send()` at least once a day:
 
 ```yaml
 services:
-    WebChemistry\Emails\Plugin\Inactivity\ReengagementSender:
+    WebChemistry\Emails\Plugin\Inactivity\WinbackSender:
         autowire: true
-    WebChemistry\Emails\Plugin\Inactivity\ReengagementMessageFactory:
-        class: WebChemistry\Emails\Plugin\Inactivity\DefaultReengagementMessageFactory
+    WebChemistry\Emails\Plugin\Inactivity\WinbackMessageFactory:
+        class: WebChemistry\Emails\Plugin\Inactivity\DefaultWinbackMessageFactory
         arguments:
             - !service { class: WebChemistry\Emails\EmailAccount, arguments: ['noreply@example.com', 'Example'] }
 ```
 
-- **Timing.** Everybody starts with the first message and the gap runs from the one really sent: somebody inactive for 120 days gets the first one today and the second one in 14 days. Inactivity starts with the first message that was not opened, even a single one.
-- **Activity.** An open, a click, the link or any change of the subscription ends the series. The next one starts from the beginning.
-- **Unsubscribing.** With re-engagement messages nobody is unsubscribed before the last one was sent and 14 more days (`$graceDays`) passed, no matter how many messages they got.
-- **Link.** `{resubscribeLink}` also brings back those who were unsubscribed for inactivity in the meantime. Categories the recipient turned off stay off.
-- **Templates and languages.** Give only the days, `arguments: [60, [14, 28]]`, and register your own `ReengagementMessageFactory`. It gets the `Reengagement` with its days, the address, the section and the link, and returns the message.
-- **Large batches.** `send(500)` sends 500 messages at most and leaves the rest for the next run.
+- **Timing.** The first winback goes out in the first run after the unsubscription. Everybody starts with it and the gap runs from the one really sent: somebody unsubscribed 120 days ago gets the first one today and the second one in 14 days.
+- **Return.** Only the link subscribes them again, an open does not. Categories the recipient turned off stay off. The series also ends when they unsubscribe themselves.
+- **Templates and languages.** Give only the days, `arguments: [60, [0, 14]]`, and register your own `WinbackMessageFactory`. It gets the `Winback` with its days, the address, the section and the link, and returns the message.
+- **Large batches.** `send(500)` sends 500 messages at most and leaves the rest for the next run. The most recently unsubscribed go first.
 
-These messages go straight to the adapter, so `LastSentPlugin` does not hold them back and they do not count towards the limit.
+Winbacks go straight to the adapter, because a mailer drops messages for unsubscribed recipients. Suspended addresses get none.
 
 ## Confirmation codes
 
@@ -242,16 +240,19 @@ A code never expires and can be used repeatedly. Attach the time of issue, as ab
 
 ## Upgrading from 2.0 to 2.1
 
-If you use `InactivityPlugin`, add the new columns before deploying:
+Add the new columns before deploying:
 
 ```sql
-ALTER TABLE email_inactivity_counters
-	ADD inactive_since DATETIME DEFAULT NULL,
-	ADD reengagement_days INT DEFAULT 0 NOT NULL,
-	ADD reengagement_at DATETIME DEFAULT NULL;
+ALTER TABLE email_subscriptions
+	ADD winback_days INT DEFAULT NULL,
+	ADD winback_at DATETIME DEFAULT NULL;
 ```
 
-Nothing recorded so far says since when a recipient has been inactive, so for the existing counters the days start with the next message. When your application knows better, for example from the last sign-in, fill in `inactive_since` yourself.
+Once you configure winbacks, they also go to everybody unsubscribed for inactivity before the upgrade. To leave those out, mark their series as finished:
+
+```sql
+UPDATE email_subscriptions SET winback_days = 9999 WHERE type = 'inactivity';
+```
 
 - Clicks reported by Mailgun count as opens.
 - Any unsubscription resets the inactivity counter of the section.

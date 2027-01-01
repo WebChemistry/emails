@@ -2,9 +2,11 @@
 
 namespace WebChemistry\Emails\Model;
 
+use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Query\QueryBuilder;
 use InvalidArgumentException;
+use Psr\Clock\ClockInterface;
 use WebChemistry\Emails\Common\PlatformQueryHelper;
 use WebChemistry\Emails\Connection\ConnectionAccessor;
 use WebChemistry\Emails\Event\BeforeEmailSentEvent;
@@ -20,6 +22,7 @@ final readonly class SubscriptionModel
 
 	public function __construct(
 		private ConnectionAccessor $connectionAccessor,
+		private ?ClockInterface $clock = null,
 	)
 	{
 	}
@@ -65,7 +68,7 @@ final readonly class SubscriptionModel
 
 	public function move(string $from, string $to): void
 	{
-		$this->moveEmail('email_subscriptions', ['section', 'category', 'type', 'created_at'], $from, $to);
+		$this->moveEmail('email_subscriptions', ['section', 'category', 'type', 'created_at', 'winback_days', 'winback_at'], $from, $to);
 	}
 
 	/**
@@ -217,7 +220,7 @@ final readonly class SubscriptionModel
 		}
 
 		$values = [];
-		$createdAt = date('Y-m-d H:i:s');
+		$createdAt = ($this->clock?->now() ?? new DateTimeImmutable())->format('Y-m-d H:i:s');
 
 		foreach ($emails as $email) {
 			foreach ($categories as $category) {
